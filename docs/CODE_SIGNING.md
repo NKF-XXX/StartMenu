@@ -33,4 +33,6 @@ Requests that happen only after the user turns on or uses the feature:
 
 **Feedback** is written in a web form that opens in the browser. The text, the screenshot and the email address you choose to enter are stored by the form service [Tally](https://tally.so/help/terms-and-privacy) and read by the author. The link also carries where the form was opened from, and the style chosen on the page or the program version.
 
-There is no telemetry. Clipboard history, notes and tasks stay on the computer.
+**The project website** (`nkf-xxx.github.io/StartMenu`) counts visits with [GoatCounter](https://www.goatcounter.com/help/privacy): the page, where the visitor came from, country, browser, system and screen size, and clicks on Download. It uses no cookies and does not follow visitors across sites. This is only the website; the program itself has no counter.
+
+There is no telemetry in the program. Clipboard history, notes and tasks stay on the computer.
