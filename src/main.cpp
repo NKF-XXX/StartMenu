@@ -800,6 +800,14 @@ namespace
         bool m_standbyEnabled = false;
     };
 
+    bool mutexTaken(const wchar_t* name)
+    {
+        const HANDLE m = OpenMutexW(SYNCHRONIZE, FALSE, name);
+        if (m)
+            CloseHandle(m);
+        return m != nullptr;
+    }
+
     // Надсмотрщик за процессом панели задач (--taskbar): запускает, останавливает, перезапускает после падения.
     class TaskbarProcess
     {
@@ -896,8 +904,10 @@ namespace
             m_exitNotifier = new QWinEventNotifier(m_process);
             QObject::connect(m_exitNotifier, &QWinEventNotifier::activated, [this] {
                 m_exitNotifier->setEnabled(false);
-                if (m_screen.isEmpty())
-                    NativeTaskbar::restore(); // родная панель возвращается, даже если наша упала (на других мониторах это делает основная)
+                // Родная панель возвращается, даже если наша упала (на других мониторах это делает основная).
+                // Работает другая наша панель (эта лишняя и сразу вышла) — родную не трогаем: она заняла бы место над нашей
+                if (m_screen.isEmpty() && !mutexTaken(kTaskbarMutex))
+                    NativeTaskbar::restore();
                 DWORD code = 0;
                 GetExitCodeProcess(m_process, &code);
                 FILETIME created, exited, kernel, user;
@@ -985,6 +995,33 @@ namespace
         return !ok || num(now) - num(made) < 120ull * 10000000ull;
     }
 
+    // Прошлый трей упал или его сняли, а меню и панель остались жить. Новые рядом с ними не запустятся (один экземпляр),
+    // а присмотреть за чужими нельзя — просим их закрыться и запускаем свои.
+    void closeLeftovers()
+    {
+        const std::pair<const wchar_t*, const wchar_t*> left[] = {{kMenuMutex, kQuitEvent}, {kTaskbarMutex, kTaskbarQuitEvent}};
+        QList<HANDLE> events;
+        for (const auto& [mutex, quit] : left)
+            if (mutexTaken(mutex))
+                if (const HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, quit))
+                {
+                    SetEvent(ev);
+                    events.append(ev);
+                }
+        if (events.isEmpty())
+            return;
+        int waited = 0;
+        while ((mutexTaken(kMenuMutex) || mutexTaken(kTaskbarMutex)) && waited < 4000)
+        {
+            Sleep(50);
+            waited += 50;
+        }
+        for (const HANDLE ev : events)
+            CloseHandle(ev);
+        WinShell::log(QStringLiteral("меню и панель от прошлого запуска закрыты за %1 мс, меню осталось=%2, панель осталась=%3")
+                          .arg(waited).arg(int(mutexTaken(kMenuMutex))).arg(int(mutexTaken(kTaskbarMutex))));
+    }
+
     int runHost(int argc, char* argv[])
     {
         // Один экземпляр. Мьютекс освобождается системой при выходе, даже после падения.
@@ -1005,6 +1042,7 @@ namespace
         QApplication app(argc, argv);
         setupApp(app);
         app.setQuitOnLastWindowClosed(false);
+        closeLeftovers(); // до MenuProcess и TaskbarProcess: они сбрасывают события выхода
 
         // --nohook: без перехвата Win (для отладки), --show: сразу открыть меню.
         const QStringList args = app.arguments();

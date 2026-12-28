@@ -214,7 +214,7 @@ namespace NativeTaskbar
         APPBARDATA abd = {sizeof(abd)};
         abd.hWnd = tray;
         const UINT state = UINT(SHAppBarMessage(ABM_GETSTATE, &abd));
-        if (markerExists() && !(state & ABS_AUTOHIDE))
+        if (!(state & ABS_AUTOHIDE)) // и без метки: её мог снять другой наш процесс, вернув родную панель
         {
             WinShell::log(QStringLiteral("родная панель: автоскрытие пропало, включаю снова"));
             hide();
