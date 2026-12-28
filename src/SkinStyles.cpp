@@ -1,4 +1,4 @@
-// Стили Studio, Bento и Fluent. Каждый переопределяет только то, чем отличается от «Классического» (Skin.cpp).
+﻿// Стили Studio, Bento и Fluent. Каждый переопределяет только то, чем отличается от «Классического» (Skin.cpp).
 // Цвета фона, текста и акцента берутся из Theme (их задаёт пресет стиля, а дальше — настройки пользователя).
 #include "Glyphs.h"
 #include "Lang.h"
@@ -11,6 +11,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRadialGradient>
+#include <QRegularExpression>
 
 namespace
 {
@@ -107,6 +108,7 @@ namespace
             Theme::CellGap = 4;
             Theme::TileRadius = 3;
             Theme::GroupPad = 0;      // плитки стоят прямо на сетке; панель «с фоном» выступает на 8 px в желоб
+            Theme::GroupBleed = 8;
             Theme::GroupHeader = 38;  // строка заголовка ≈ одна ячейка
             Theme::GroupRadius = 4;
             Theme::GroupGapX = 46;    // желоб между колонками
@@ -151,10 +153,22 @@ namespace
         }
 
         int searchFieldHeight() const override { return 32; }
-        int titleOffset() const override { return QFontMetrics(font(Font::Meta)).horizontalAdvance(QStringLiteral("00")) + 8; }
+        int titleCenterY(const QRect& header) const override   // название прижато к черте, а не по центру строки
+        {
+            return header.bottom() - 9 - QFontMetrics(font(Font::GroupTitle)).height() / 2;
+        }
+
+        // Слои заметнее, чем «как есть»: фон → группа → плитка. В светлой теме плитка почти белая, а не темнее группы.
+        // Ползунки «Фон групп» и «Фон плиток» работают как раньше: берём их долю
+        static QColor groupBg() { return Theme::Light ? ::groupBg() : withAlpha(::groupBg(), qMin(1.0, Theme::GroupBg.a / 255.0 * 1.6)); }
+        static QColor tileBg()
+        {
+            return Theme::Light ? withAlpha(Qt::white, qMin(0.95, tileAlpha() * 15) * Theme::lightPlate()) : withAlpha(::tileBg(), qMin(1.0, tileAlpha() * 1.6));
+        }
+        static QColor tileHover() { return Theme::Light ? withAlpha(Qt::white, qMin(1.0, Theme::lightPlate() + 0.2)) : withAlpha(::tileBg(), qMin(1.0, tileAlpha() * 1.6 + 0.06)); }
 
         QColor t2() const { return text(0.68); }
-        QColor t3() const { return text(0.55); } // ≈ #8B9099 на графите — контраст ≥ 4.5:1
+        QColor t3() const { return Theme::metaText(); } // ≥ 4,5:1 к окну в обеих темах (находка 3)
 
         void paintSidebarBack(QPainter& p, const QRect& r) const override
         {
@@ -167,45 +181,42 @@ namespace
         void paintSidebarButton(QPainter& p, const SidebarButtonPaint& b) const override
         {
             const QRect r = b.r.adjusted(2, 2, -2, -2);
-            if (b.hover || b.active)
+            if (b.hover > 0 || b.active)
             {
+                p.save();
+                squeeze(p, r, b.scale);
                 p.setPen(Qt::NoPen);
-                p.setBrush(white(b.pressed ? 0.10 : b.active ? 0.07 : 0.045));
+                p.setBrush(white(b.pressed ? 0.10 : b.active ? 0.07 : 0.045 * b.hover));
                 p.drawRoundedRect(r, 4, 4);
+                p.restore();
             }
             if (b.active)
-                p.fillRect(QRect(0, b.r.center().y() - 8, 2, 16), Theme::Accent.color());
+                p.fillRect(QRect(0, b.r.center().y() - 8, 2, 16), text());   // «выбрано» — цвет текста, не акцент (находка 8)
         }
 
         void paintSearchField(QPainter& p, const QRect& r, const QString& txt, bool caret, bool focused) const override
         {
             const bool active = !txt.isEmpty() || focused;
             const bool hasText = !txt.isEmpty();
-            const QColor acc = Theme::Accent.color();
+            const QColor ink = Theme::TextColor.color();
             p.setRenderHint(QPainter::Antialiasing);
-            if (active)
-            {
-                // Ореол 3 px вокруг активного поля
-                p.setPen(QPen(withAlpha(acc, 0.12), 3));
-                p.setBrush(Qt::NoBrush);
-                p.drawRoundedRect(QRectF(r).adjusted(-1.5, -1.5, 1.5, 1.5), 5, 5);
-            }
-            p.setPen(QPen(active ? withAlpha(acc, 0.75) : white(0.13), 1));
-            p.setBrush(Theme::Light ? QColor(255, 255, 255, 190) : QColor(0, 0, 0, 77));
+            p.setPen(QPen(active ? ink : white(0.13), 1));
+            p.setBrush(Theme::Light ? QColor(255, 255, 255, qRound(190 * Theme::lightPlate())) : QColor(0, 0, 0, 77));
             p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
-            drawSearchGlyph(p, QRectF(r.x() + 10, r.center().y() - 8, 16, 16), active ? acc : t3());
+            drawSearchGlyph(p, QRectF(r.x() + 10, r.center().y() - 8, 16, 16), active ? ink : t3());
 
             const QFont f = font(Font::Search);
             const QFontMetrics fm(f);
             const QRect tr = r.adjusted(34, 0, -48, 0);
             p.setFont(f);
             p.setPen(hasText ? text() : t2());
+            paintSearchSelection(p, tr, fm, txt);
             if (!(focused && !hasText))
                 p.drawText(tr, Qt::AlignLeft | Qt::AlignVCenter,
-                           fm.elidedText(hasText ? txt : TXT("Поиск приложений, параметров и файлов"),
+                           fm.elidedText(hasText ? txt : TXT("Поиск программ, параметров и файлов"),
                                          Qt::ElideRight, tr.width()));
             if (active && caret)
-                p.fillRect(QRectF(tr.x() + qMin(fm.horizontalAdvance(txt), tr.width()) + 1, r.center().y() - 8, 1.5, 16), acc);
+                p.fillRect(QRectF(tr.x() + qMin(fm.horizontalAdvance(txt), tr.width()) + 1, r.center().y() - 8, 1, 16), ink);
             // Клавиша справа: «Esc», пока поле активно (подсказка, как очистить)
             if (!active)
                 return;
@@ -253,6 +264,44 @@ namespace
 
         int statusBarHeight() const override { return 28; }
 
+        // Показатели раздельно: название тише, цифры ярче, между ними черта вместо точки
+        void paintStats(QPainter& p, const QRect& r, const QString& line) const override
+        {
+            const QFont f = font(Font::Meta);
+            const QFontMetrics fm(f);
+            p.setFont(f);
+            int x = r.left();
+            const QStringList parts = line.split(QStringLiteral("   ·   "));
+            for (int i = 0; i < parts.size(); ++i)
+            {
+                if (x + fm.horizontalAdvance(parts[i]) > r.right())
+                    break;
+                if (i > 0)
+                {
+                    p.fillRect(QRect(x - 13, r.center().y() - 5, 1, 11), white(0.16));
+                }
+                // Цифры, дробь и знак процента — ярче; слова — тише
+                static const QRegularExpression num(QStringLiteral("[0-9][0-9.,/ %]*"));
+                int at = 0;
+                const auto put = [&](const QString& s, const QColor& c) {
+                    p.setPen(c);
+                    p.drawText(QRect(x, r.y(), fm.horizontalAdvance(s) + 2, r.height()), Qt::AlignLeft | Qt::AlignVCenter, s);
+                    x += fm.horizontalAdvance(s);
+                };
+                for (auto it = num.globalMatch(parts[i]); it.hasNext();)
+                {
+                    const auto m = it.next();
+                    if (m.capturedStart() > at)
+                        put(parts[i].mid(at, m.capturedStart() - at), t3());
+                    put(m.captured(), text(0.9));
+                    at = int(m.capturedEnd());
+                }
+                if (at < parts[i].size())
+                    put(parts[i].mid(at), t3());
+                x += 26;
+            }
+        }
+
         // Плеер как поле поиска: тёмная подложка, рамка 1 px, острые углы, значок «играть» акцентом.
         MediaStyle mediaStyle(const QRect& r) const override
         {
@@ -260,7 +309,7 @@ namespace
             st.radius = 4;
             st.artRadius = 2;
             st.roundButtons = false;
-            st.bg = Theme::Light ? QColor(255, 255, 255, 190) : QColor(0, 0, 0, 77);
+            st.bg = Theme::Light ? QColor(255, 255, 255, qRound(190 * Theme::lightPlate())) : QColor(0, 0, 0, 77);
             st.border = white(0.13);
             st.hoverBg = white(0.07);
             st.playBg = QColor(0, 0, 0, 0);
@@ -271,7 +320,6 @@ namespace
             st.sub.setPixelSize(10);
             st.titleColor = text(0.92);
             st.subColor = t3();
-            st.upperSub = true;
             return st;
         }
 
@@ -286,11 +334,13 @@ namespace
             // Подсказки: «клавиша  подпись», справа налево.
             const QFontMetrics mfm(mono);
             p.setFont(mono);
-            int rx = r.right() - 24;
+            int rx = r.right() - 24 - s_statusReserve;
             for (int i = int(hints.size()) - 1; i >= 0; --i)
             {
-                const QString key = hints[i].section(QLatin1Char('|'), 0, 0);
-                const QString what = hints[i].section(QLatin1Char('|'), 1);
+                QString key = hints[i].section(QLatin1Char('|'), 0, 0);
+                if (key.size() > 1 && key[0].isLetter())
+                    key = humanize(key);   // «ESC» → «Esc»
+                const QString what = humanize(hints[i].section(QLatin1Char('|'), 1));
                 const int ww = mfm.horizontalAdvance(what);
                 const int kw = qMax(18, mfm.horizontalAdvance(key) + 8);
                 if (rx - ww - 6 - kw < r.center().x())
@@ -321,11 +371,11 @@ namespace
             // Полупрозрачные крестики в узлах сетки — там, где нет групп.
             if (pitch < 8)
                 return;
-            const QColor c = Theme::Light ? QColor(0, 0, 0, 40) : white(0.09);
+            const QColor c = Theme::Light ? QColor(0, 0, 0, 26) : white(0.09);
             const int gap = Theme::CellGap;
             const int x0 = origin.x() - gap / 2 + ((area.left() - origin.x()) / pitch) * pitch;
             const int y0 = origin.y() - gap / 2 + qMax(0, (area.top() - origin.y()) / pitch) * pitch;
-            for (int y = y0; y <= area.bottom(); y += pitch)
+            for (int y = y0 - 3 < area.top() ? y0 + pitch : y0; y <= area.bottom(); y += pitch)   // обрезанный верхний ряд не рисуем
                 for (int x = x0; x <= area.right(); x += pitch)
                 {
                     const QPoint pt(x, y);
@@ -343,6 +393,12 @@ namespace
                 }
         }
 
+        QRect groupCard(const GroupPaint& g) const override
+        {
+            return QRect(g.frame.left() - 8, g.header.top() + 6, g.frame.width() + 16, g.body.bottom() + 8 - (g.header.top() + 6) + 1);
+        }
+        qreal groupCardRadius() const override { return 4; }
+
         void paintGroup(QPainter& p, const GroupPaint& g) const override
         {
             const Group& gr = *g.group;
@@ -351,12 +407,11 @@ namespace
             if (!gr.clean)
             {
                 // Панель выступает на 8 px в желоб, плитки остаются на сетке. Тинт ≤ 0.40 — белый текст держит контраст.
-                const QRect panel(g.frame.left() - 8, g.header.top() + 6, g.frame.width() + 16,
-                                  g.body.bottom() + 8 - (g.header.top() + 6) + 1);
+                const QRect panel = groupCard(g);
                 p.setPen(QPen(base.isValid() ? withAlpha(Skin::mix(base, Qt::white, 0.55), 0.14) : white(0.06), 1));
                 // В светлой теме цвет группы осветляем, иначе тёмный цвет даёт грязно-серую панель
                 p.setBrush(!base.isValid() ? groupBg()
-                           : Theme::Light ? withAlpha(Skin::mix(base, Qt::white, 0.8), 0.45)
+                           : Theme::Light ? withAlpha(Skin::mix(base, Qt::white, 0.8), 0.45 * Theme::lightPlate())
                                           : withAlpha(Skin::mix(base, QColor(10, 12, 16), 0.45), 0.26));
                 p.drawRoundedRect(QRectF(panel).adjusted(0.5, 0.5, -0.5, -0.5), 4, 4);
             }
@@ -368,19 +423,10 @@ namespace
             const QFontMetrics fm(f);
             p.setFont(f);
             const QRect tr(g.frame.left(), g.header.top(), g.frame.width(), lineY - g.header.top() - 6);
-            auto label = [&](int i) { return gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title; };
-            // Номер группы «как слой» (акцентом — если в группе курсор) и счётчик плиток справа.
-            const QFont mono = font(Font::Meta);
-            const QFontMetrics mfm(mono);
-            const QString num = QStringLiteral("%1").arg(g.number, 2, 10, QLatin1Char('0'));
-            p.setFont(mono);
-            p.setPen(g.hover ? Theme::Accent.color() : t3());
-            p.drawText(tr, Qt::AlignLeft | Qt::AlignBottom, num);
-            p.setPen(t3());
-            p.drawText(tr, Qt::AlignRight | Qt::AlignBottom, QStringLiteral("%1").arg(g.count, 2, 10, QLatin1Char('0')));
-            p.setFont(f);
-            const int shift = mfm.horizontalAdvance(num) + 8;
-            const QRect ttr = tr.adjusted(shift, 0, -mfm.horizontalAdvance(QStringLiteral("00")) - 8, 0);
+            auto label = [&](int i) {
+                return g.tabText ? g.tabText(i) : gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title;
+            };
+            const QRect ttr = tr.adjusted(0, 0, -g.reserveRight, 0);
             if (gr.tabs.size() == 1)
             {
                 p.setPen(gr.title().isEmpty() ? t3() : text());
@@ -390,17 +436,24 @@ namespace
             for (int i = 0; i < gr.tabs.size(); ++i)
             {
                 const QRect r = g.tabRect(i);
-                const QRect txt(r.x(), tr.y(), r.width(), tr.height());
                 const bool act = i == gr.activeTab;
-                p.setPen(act ? text() : (g.hoverTab == i ? t2() : t3()));
-                p.drawText(txt, Qt::AlignHCenter | Qt::AlignBottom, label(i));
-                if (act)
+                const int whole = fm.horizontalAdvance(label(i));
+                const int x0 = r.center().x() - whole / 2;
+                const qreal h = g.tabHover(i);
+                if (!act && h > 0)
                 {
-                    const int w = fm.horizontalAdvance(label(i));
-                    p.fillRect(QRect(r.center().x() - w / 2, lineY - 1, w, 2), Theme::Accent.color());
+                    // Та же плашка наведения, что у вкладок слоёв (находка 20)
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(withAlpha(text(), 0.06 * h));
+                    p.drawRoundedRect(QRectF(x0 - 6, lineY - 25, whole + 12, 23), 6, 6);
                 }
-                if (i + 1 < gr.tabs.size())
-                    p.fillRect(QRect(r.right() + 2, tr.bottom() - 12, 1, 12), white(0.13));
+                QFont tf = f;
+                tf.setWeight(act ? QFont::DemiBold : QFont::Normal);
+                p.setFont(tf);
+                p.setPen(act ? text() : Skin::mix(t2(), text(), h));
+                p.drawText(QRect(x0, tr.y(), whole + 4, tr.height()), Qt::AlignLeft | Qt::AlignBottom, label(i));
+                if (act)
+                    p.fillRect(QRect(x0, lineY - 1, whole, 2), text());   // линия активной вкладки — цвет текста (находки 8, 20)
             }
         }
 
@@ -423,6 +476,16 @@ namespace
             }
         }
 
+        void paintWidgetTile(QPainter& p, const QRect& r) const override
+        {
+            // Studio: строгая плитка с тонкой рамкой, как у ярлыков
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(white(0.07), 1));
+            p.setBrush(tileBg());
+            p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 2.5, 2.5);
+            p.restore();
+        }
         void paintTile(QPainter& p, const TilePaint& t) const override
         {
             const QRect& r = t.r;
@@ -430,9 +493,9 @@ namespace
             p.setRenderHint(QPainter::Antialiasing);
             pressTransform(p, r, t.pressed);
 
-            const QColor fill = Skin::mix(tileBg(), tileHot(0.06), t.hover);
+            const QColor fill = Skin::mix(tileBg(), tileHover(), t.hover);
             p.setPen(QPen(white(0.055 + 0.105 * t.hover), 1));
-            p.setBrush(t.pressed ? (Theme::Light ? QColor(0, 0, 0, 30) : QColor(20, 21, 24, 240)) : fill);
+            p.setBrush(t.pressed ? (Theme::Light ? QColor(0, 0, 0, 30) : QColor(0, 0, 0, 70)) : fill);
             p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 2.5, 2.5);
 
             const qreal s = k();
@@ -442,7 +505,7 @@ namespace
             if (!labels && sz != Size::S)
             {
                 // Подписи выключены — иконка ровно по центру плитки.
-                const int ip = qRound(Theme::Cell * (sz == Size::L ? 1.56 : sz == Size::W ? 1.04 : 0.86));
+                const int ip = qRound(Theme::Cell * (sz == Size::L ? 1.56 : sz == Size::W ? 1.04 : 0.90)); // средняя: 48 в плитке 110 (находка 26)
                 QRect ir(0, 0, ip, ip);
                 ir.moveCenter(r.center());
                 tile.isFolder ? paintFolderIcons(p, tile, ir, ip, t.icon) : t.icon(p, tile.item, ir);
@@ -457,22 +520,12 @@ namespace
                 else
                     t.icon(p, tile.item, ir);
             }
-            else if (sz == Size::W)
-            {
-                const int ip = qRound(Theme::Cell * 1.04);
-                QRect ir(0, 0, ip, ip);
-                ir.moveCenter(QPoint(r.x() + r.height() / 2, r.center().y()));
-                tile.isFolder ? paintFolderIcons(p, tile, ir, ip, t.icon) : t.icon(p, tile.item, ir);
-                if (labels)
-                    drawLabel(p, QRect(r.x() + r.height(), r.y() + 8, r.width() - r.height() - 12, r.height() - 16),
-                              tile.item.name, font(Font::TileBig), text(), 2, Qt::AlignLeft | Qt::AlignVCenter);
-            }
             else
             {
-                // M и L: иконка в левом верхнем углу, подпись снизу слева, до двух строк.
+                // M, W и L — одна ось: иконка в левом верхнем углу, подпись снизу слева, до двух строк.
                 const bool large = sz == Size::L;
                 const int pad = qRound((large ? 14 : 10) * s);
-                const int ip = qRound(Theme::Cell * (large ? 1.56 : 0.78));
+                const int ip = qRound(Theme::Cell * (large ? 1.56 : 0.82));
                 const QRect ir(r.x() + pad, r.y() + pad, ip, ip);
                 if (tile.isFolder)
                 {
@@ -486,7 +539,7 @@ namespace
                     const QFont f = font(large ? Font::TileBig : Font::Tile);
                     const int lh = QFontMetrics(f).height();
                     const QRect lr(r.x() + pad, ir.bottom() + 4, r.width() - 2 * pad, r.bottom() - qRound(9 * s) - ir.bottom() - 4);
-                    drawLabel(p, lr, tile.item.name, f, text(0.92), qMax(1, qMin(2, lr.height() / lh)), Qt::AlignLeft | Qt::AlignBottom);
+                    drawLabel(p, lr, Config::displayName(tile.item.name), f, text(0.92), qMax(1, qMin(2, lr.height() / lh)), Qt::AlignLeft | Qt::AlignBottom);
                 }
             }
             if (t.hover > 0.01 && !t.focused)
@@ -497,17 +550,17 @@ namespace
         void paintFocus(QPainter& p, const QRect& r) const override
         {
             p.setRenderHint(QPainter::Antialiasing);
-            p.setPen(QPen(withAlpha(Theme::Accent.color(), 0.55), 1));
+            p.setPen(QPen(text(0.6), 1));   // оранжевый — только сигнал
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 2.5, 2.5);
-            brackets(p, r, Theme::Accent.color(), 8);
+            brackets(p, r, text(), 8);
         }
 
         void paintInsert(QPainter& p, const QRect& r) const override
         {
             // Линия 2 px с «ключевыми кадрами»-ромбами на концах.
             p.setRenderHint(QPainter::Antialiasing);
-            const QColor acc = Theme::Accent.color();
+            const QColor acc = text();   // оранжевый — только сигнал
             if (r.height() >= r.width())
             {
                 const qreal x = r.center().x();
@@ -524,18 +577,25 @@ namespace
             }
         }
 
-        void paintFolderTarget(QPainter& p, const QRect& r) const override { paintFocus(p, r); }
+        void paintFolderTarget(QPainter& p, const QRect& r) const override
+        {
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(text(0.55), 1));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 2.5, 2.5);
+            brackets(p, r, text(), 8);
+        }
 
         void paintNewGroup(QPainter& p, const QRect& r) const override
         {
-            const QColor acc = Theme::Accent.color();
+            const QColor acc = text(0.8);
             QPen pen(acc, 1, Qt::CustomDashLine);
             pen.setDashPattern({3, 3});
             p.setPen(pen);
             p.setBrush(Qt::NoBrush);
             p.drawRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5));
             p.setFont(font(Font::Meta));
-            p.drawText(r, Qt::AlignCenter, TXT("+  НОВАЯ ГРУППА"));
+            p.drawText(r, Qt::AlignCenter, QStringLiteral("+  ") + TXT("Новая группа"));
         }
 
         void paintListSection(QPainter& p, const QRect& r, const QString& title, bool letter) const override
@@ -545,27 +605,31 @@ namespace
             const QFontMetrics fm(f);
             p.setFont(f);
             p.setPen(letter ? Theme::Accent.color() : t3());
-            const QString shown = letter ? title : title.toUpper();
             const QRect tr = r.adjusted(4, 0, 0, -6);
-            p.drawText(tr, Qt::AlignLeft | Qt::AlignBottom, shown);
-            const int x = tr.x() + fm.horizontalAdvance(shown) + 10;
+            p.drawText(tr, Qt::AlignLeft | Qt::AlignBottom, title);
+            const int x = tr.x() + fm.horizontalAdvance(title) + 10;
             p.fillRect(QRect(x, tr.bottom() - fm.ascent() / 2, r.right() - x - 6, 1), white(0.13));
         }
 
         void paintListRow(QPainter& p, const ListRowPaint& row) const override
         {
-            if (row.hover || row.selected)
+            if (row.large)
+            {
+                paintBestRow(p, row, white(row.pressed ? 0.10 : 0.07), 4, text(), t2());
+                return;
+            }
+            if (row.hover > 0 || row.selected)
             {
                 p.setPen(Qt::NoPen);
-                p.setBrush(white(row.pressed ? 0.10 : 0.07));
+                p.setBrush(white((row.pressed ? 0.10 : 0.07) * rowPlate(row)));
                 p.drawRoundedRect(row.r, 3, 3);
             }
             if (row.selected)
-                p.fillRect(QRect(row.r.x(), row.r.center().y() - 8, 2, 16), Theme::Accent.color());
+                p.fillRect(QRect(row.r.x(), row.r.center().y() - 8, 2, 16), text());
             const QRect ir(row.r.x() + 12, row.r.center().y() - Theme::ListIcon / 2, Theme::ListIcon, Theme::ListIcon);
             row.icon(p, *row.item, ir);
             const QRect tr(ir.right() + 10, row.r.y(), row.r.right() - ir.right() - 14, row.r.height());
-            drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), text(), Theme::Accent.color());
+            drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), text());
         }
     };
 
@@ -576,6 +640,35 @@ namespace
     {
     public:
         int kind() const override { return Bento; }
+
+        static constexpr qreal BentoSat = 0.44;   // приглушённо: цвет группу отличает, но не спорит со значками
+
+        // Градиент карточки: цвет переходит только в соседний оттенок — в середине не бывает грязи.
+        // strength 1 — карточка группы или виджета
+        static QLinearGradient cardGradient(const QRectF& r, const QColor& tint, qreal strength = 1)
+        {
+            const bool pale = Theme::TextColor.color().lightnessF() < 0.5;   // под тёмным текстом — светлые тона
+            const auto tone = [&](int hue, qreal k) {
+                hue %= 360;
+                if (pale)
+                    return withAlpha(QColor::fromHsvF(hue / 360.0, 0.22, 0.97), 0.85 * k * strength);
+                // Жёлтые и зелёные на глаз ярче синих: темним, пока мелкий текст на карточке не станет читаться (4,5:1)
+                qreal v = 0.72;
+                QColor c = QColor::fromHsvF(hue / 360.0, BentoSat, v);
+                const auto lin = [](qreal x) { x = x * 0.62 + 0.10 * 0.38; return std::pow((x + 0.055) / 1.055, 2.4); };   // поверх тёмного меню
+                while (v > 0.4 && 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF()) > 0.112)
+                    c = QColor::fromHsvF(hue / 360.0, BentoSat, v -= 0.02);
+                return withAlpha(c, 0.62 * k * strength);
+            };
+            int hue = qMax(0, tint.hsvHue());
+            if (hue > 30 && hue <= 75)
+                hue = 30;   // жёлтый в тёмном тоне — горчица: берём янтарный
+            const int next = hue >= 5 && hue <= 75 ? hue + 320 : hue + 40;   // тёплые идут к розовому: к жёлтому вышла бы болотная зелень
+            QLinearGradient g(r.topLeft(), r.bottomRight());
+            g.setColorAt(0, tone(hue, 1));
+            g.setColorAt(1, tone(next, 0.88));
+            return g;
+        }
 
         void applyMetrics() const override
         {
@@ -598,8 +691,8 @@ namespace
         {
             Skin::preset(s);
             s.background = QColor(0x14, 0x16, 0x1F);
-            s.opacity = 66;
-            s.effect = Settings::Effect::Acrylic;
+            s.opacity = 72;
+            s.effect = Settings::Effect::Blur;   // углы 20 px: стекло Windows умеет только 8
             s.radius = 20;
             s.accent = QColor(0x6E, 0x7B, 0xFF);
             s.textColor = QColor(0xF3, 0xF4, 0xF8);
@@ -627,6 +720,7 @@ namespace
         }
 
         int searchFieldHeight() const override { return 38; }
+        int titleCenterY(const QRect& header) const override { return header.center().y() + 2; }
 
         // Сведения справа от поиска — капсулы: число акцентом, подпись приглушённо.
         void paintToolbarInfo(QPainter& p, const QRect& r, const QStringList& parts) const override
@@ -657,7 +751,7 @@ namespace
                     if (!nw)
                         return;
                     p.setFont(numF);
-                    p.setPen(QPen(QBrush(accGrad(chip)), 1));
+                    p.setPen(Theme::Accent.color());
                     p.drawText(QRect(tx, int(chip.y()), nw + 2, h), Qt::AlignLeft | Qt::AlignVCenter, num);
                     tx += nw + 6;
                 };
@@ -683,7 +777,7 @@ namespace
 
         int statusBarHeight() const override { return 34; }
 
-        // Плеер-капсула: круглая обложка, кнопка «играть» — градиент акцента.
+        // Плеер-капсула: круглая обложка, кнопка «играть» — акцент.
         MediaStyle mediaStyle(const QRect& r) const override
         {
             MediaStyle st = Skin::mediaStyle(r);
@@ -692,14 +786,9 @@ namespace
             st.bg = white(0.07);
             st.border = white(0.12);
             st.hoverBg = white(0.10);
-            // Градиент относительно самой фигуры — одинаково для компактного плеера и панели.
-            QLinearGradient g(0, 0, 1, 1);
-            g.setCoordinateMode(QGradient::ObjectBoundingMode);
-            g.setColorAt(0, Theme::Accent.color());
-            g.setColorAt(1, acc2());
-            st.playBg = QBrush(g);
-            st.progress = QBrush(g);
-            st.playGlyph = QColor(255, 255, 255);
+            st.playBg = Theme::Accent.color();
+            st.progress = Theme::Accent.color();
+            st.playGlyph = Theme::onFill(Theme::Accent.color());
             st.glyph = text(0.85);
             st.title = makeFont({QStringLiteral("Bahnschrift SemiBold SemiCondensed"), QStringLiteral("Bahnschrift"),
                                  QStringLiteral("Segoe UI")}, 14, QFont::DemiBold);
@@ -715,7 +804,7 @@ namespace
             p.setRenderHint(QPainter::Antialiasing);
             const QFont f = makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 12);
             const QFont keyF = makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 11, QFont::DemiBold);
-            const int left = paintHints(p, r.adjusted(0, -2, -Theme::ContentMargin - 2, -2), hints, f, text(0.55), true, 22,
+            const int left = paintHints(p, r.adjusted(0, -2, -Theme::ContentMargin - 2 - s_statusReserve, -2), hints, f, text(0.55), true, 22,
                                         [&](QPainter& pp, const QRectF& kr, const QString& key) {
                                             pp.setPen(Qt::NoPen);
                                             pp.setBrush(white(0.10));
@@ -726,24 +815,15 @@ namespace
                                         });
             if (name.isEmpty())
                 return;
-            // Точка-градиент перед названием — как акцент на боковой панели.
-            const int x = r.left() + 10 + Theme::ContentMargin;
+            // Точка акцента перед названием — как на боковой панели.
+            const int x = r.left() + 10 + Theme::ContentInsetX; // на одной линии с поиском
             const QRectF dot(x, r.center().y() - 2 - 4, 8, 8);
             p.setPen(Qt::NoPen);
-            p.setBrush(accGrad(dot));
+            p.setBrush(Theme::Accent.color());
             p.drawEllipse(dot);
             paintHoverName(p, r.adjusted(0, -2, 0, -2), x + 16, left - 16, name, path, location,
                            makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 12, QFont::DemiBold),
-                           text(0.9), f, text(0.45));
-        }
-
-        QColor acc2() const { return Skin::mix(Theme::Accent.color(), QColor(0xB2, 0x6B, 0xFF), 0.85); }
-        QLinearGradient accGrad(const QRectF& r) const
-        {
-            QLinearGradient g(r.topLeft(), r.bottomRight());
-            g.setColorAt(0, Theme::Accent.color());
-            g.setColorAt(1, acc2());
-            return g;
+                           text(0.9), f, Theme::metaText(), Theme::metaText());
         }
 
         void paintPanel(QPainter& p, const QRect& rect, const QImage& backdrop, int effect) const override
@@ -757,18 +837,23 @@ namespace
         {
             p.setRenderHint(QPainter::Antialiasing);
             const QRectF r = QRectF(b.r).adjusted(3, 3, -3, -3);
+            p.save();
+            squeeze(p, r, b.scale);
             if (b.active)
             {
                 p.setPen(Qt::NoPen);
-                p.setBrush(accGrad(r));
+                p.setBrush(white(0.10));
                 p.drawRoundedRect(r, 12, 12);
+                p.setBrush(text());
+                p.drawRoundedRect(QRectF(r.left(), r.center().y() - 8, 3, 16), 1.5, 1.5);
             }
-            else if (b.hover)
+            else if (b.hover > 0)
             {
                 p.setPen(Qt::NoPen);
-                p.setBrush(white(b.pressed ? 0.14 : 0.08));
+                p.setBrush(white((b.pressed ? 0.14 : 0.08) * b.hover));
                 p.drawRoundedRect(r, 12, 12);
             }
+            p.restore();
         }
 
         void paintSearchField(QPainter& p, const QRect& r, const QString& txt, bool caret, bool focused) const override
@@ -779,7 +864,7 @@ namespace
             const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
             p.setBrush(white(active ? 0.10 : 0.07));
             if (active)
-                p.setPen(QPen(QBrush(accGrad(rf)), 1.5));
+                p.setPen(QPen(Theme::TextColor.color(), 1));
             else
                 p.setPen(QPen(white(0.12), 1));
             p.drawRoundedRect(rf, 14, 14);
@@ -788,13 +873,14 @@ namespace
             const QFontMetrics fm(f);
             const QRect tr = r.adjusted(40, 0, -16, 0);
             p.setFont(f);
-            p.setPen(hasText ? text() : text(0.45));
+            p.setPen(hasText ? text() : text(0.66));
+            paintSearchSelection(p, tr, fm, txt);
             if (!(focused && !hasText))
                 p.drawText(tr, Qt::AlignLeft | Qt::AlignVCenter,
-                           fm.elidedText(hasText ? txt : TXT("Поиск приложений, параметров и файлов"), Qt::ElideRight, tr.width()));
+                           fm.elidedText(hasText ? txt : TXT("Поиск программ, параметров и файлов"), Qt::ElideRight, tr.width()));
             if (active && caret)
-                p.fillRect(QRectF(tr.x() + qMin(fm.horizontalAdvance(txt), tr.width()) + 1, r.center().y() - 9, 1.5, 18),
-                           Theme::Accent.color());
+                p.fillRect(QRectF(tr.x() + qMin(fm.horizontalAdvance(txt), tr.width()) + 1, r.center().y() - 9, 1, 18),
+                           Theme::TextColor.color());
         }
 
         void paintGroup(QPainter& p, const GroupPaint& g) const override
@@ -803,25 +889,17 @@ namespace
             p.setRenderHint(QPainter::Antialiasing);
             if (!gr.clean)
             {
-                // Остров: полупрозрачная карточка + два мягких свечения (цвета группы) в противоположных углах.
-                QColor c1 = gr.color.isValid() ? QColor(gr.color.red(), gr.color.green(), gr.color.blue())
-                                               : (g.auto1.isValid() ? g.auto1 : Theme::Accent.color());
-                QColor c2 = g.auto2.isValid() ? g.auto2 : c1.toHsv();
-                if (!g.auto2.isValid())
-                    c2.setHsv((c1.hsvHue() + 30) % 360, c1.hsvSaturation(), c1.value());
+                // Цвет группы — выбранный или от её значков; у серых значков — бирюзовый
+                QColor tint = gr.color.isValid() ? gr.color : g.auto1;
+                if (!tint.isValid() || (!gr.color.isValid() && tint.hsvSaturationF() < 0.35))
+                    tint = QColor::fromHsv(165, 170, 200);
+                const bool grey = tint.hsvSaturationF() < 0.08;   // серую группу выбрали нарочно
                 const QRectF fr = QRectF(g.frame).adjusted(0.5, 0.5, -0.5, -0.5);
                 QPainterPath path;
                 path.addRoundedRect(fr, Theme::GroupRadius, Theme::GroupRadius);
                 p.fillPath(path, groupBg());
-                const qreal rad = qMax(fr.width(), fr.height()) * 0.95;
-                QRadialGradient a(fr.topLeft(), rad);
-                a.setColorAt(0, withAlpha(c1, 0.34));
-                a.setColorAt(1, withAlpha(c1, 0.0));
-                p.fillPath(path, a);
-                QRadialGradient b(fr.bottomRight(), rad * 0.9);
-                b.setColorAt(0, withAlpha(c2, 0.26));
-                b.setColorAt(1, withAlpha(c2, 0.0));
-                p.fillPath(path, b);
+                if (!grey)
+                    p.fillPath(path, cardGradient(fr, tint));
                 p.setPen(QPen(white(0.10 + (g.hover ? 0.06 : 0.0)), 1));
                 p.setBrush(Qt::NoBrush);
                 p.drawPath(path);
@@ -829,8 +907,11 @@ namespace
             const QFont f = font(Font::GroupTitle);
             const QFontMetrics fm(f);
             p.setFont(f);
-            const QRect tr(g.header.x() + Theme::GroupPad + 2, g.header.y() + 4, g.header.width() - 2 * Theme::GroupPad, g.header.height() - 4);
-            auto label = [&](int i) { return gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title; };
+            const QRect tr(g.header.x() + Theme::GroupPad + 2, g.header.y() + 4,
+                           g.header.width() - 2 * Theme::GroupPad - g.reserveRight, g.header.height() - 4);
+            auto label = [&](int i) {
+                return g.tabText ? g.tabText(i) : gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title;
+            };
             if (gr.tabs.size() == 1)
             {
                 p.setPen(gr.title().isEmpty() ? text(0.45) : text());
@@ -854,7 +935,7 @@ namespace
                     p.drawRoundedRect(r, r.height() / 2.0, r.height() / 2.0);
                 }
                 // Неактивная — не тусклее 75 %: должна читаться, а не угадываться
-                p.setPen(i == gr.activeTab ? text() : text(g.hoverTab == i ? 0.92 : 0.75));
+                p.setPen(i == gr.activeTab ? text() : text(0.75 + 0.17 * g.tabHover(i)));
                 // Ширина вкладки считается шрифтом рабочей области; подпись Bento чуть шире — центрируем без обрезки
                 const int tw = fm.horizontalAdvance(label(i));
                 QRectF lr = r;
@@ -865,6 +946,32 @@ namespace
             }
         }
 
+        // Виджет рядом с меню — такая же цветная карточка; цвет у каждого свой и постоянный.
+        // «Микрофон» и «Лимиты» — в холодных: там есть оранжевый сигнал, на тёплом его не видно
+        void paintWidgetCard(QPainter& p, const QRect& r, const QString& id, qreal radius) const override
+        {
+            static const QHash<QString, int> hues{{"clock", 255}, {"sysmon", 165}, {"weather", 205}, {"mixer", 290}, {"notes", 20},
+                                                  {"timer", 335}, {"today", 230}, {"energy", 150}, {"claudelimits", 225}, {"clipboard", 215},
+                                                  {"mic", 195}, {"recent", 245}, {"shelf", 185}, {"player", 270}};
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
+            p.setPen(QPen(white(0.10), 1));
+            p.setBrush(cardGradient(rf, QColor::fromHsv(hues.value(id, 225), 170, 200)));
+            p.drawRoundedRect(rf, radius, radius);
+            p.restore();
+        }
+
+        void paintWidgetTile(QPainter& p, const QRect& r) const override
+        {
+            // Bento: скруглённая карточка со светлой рамкой
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(white(0.12), 1));
+            p.setBrush(tileBg());
+            p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), Theme::TileRadius, Theme::TileRadius);
+            p.restore();
+        }
         void paintTile(QPainter& p, const TilePaint& t) const override
         {
             const QRect& r = t.r;
@@ -877,32 +984,23 @@ namespace
             if (t.clean)
             {
                 // Плитка в «чистой» группе окрашена цветом своей иконки.
-                QLinearGradient g(rf.topLeft(), rf.bottomRight());
-                // Насыщенность окраски — от «Фона плиток» (8 % → как задумано в стиле).
-                const qreal k = tileAlpha() / 0.08;
-                g.setColorAt(0, withAlpha(tint, qMin(1.0, 0.30 * k + 0.10 * t.hover)));
-                g.setColorAt(1, withAlpha(tint, qMin(1.0, 0.10 * k + 0.06 * t.hover)));
+                // Насыщенность окраски — от «Фона плиток» (8 % → как задумано в стиле)
+                const QLinearGradient g = cardGradient(rf, tint, qMin(1.0, 0.55 * tileAlpha() / 0.08 + 0.25 * t.hover));
                 p.setPen(Qt::NoPen);
                 p.setBrush(white(0.055));
                 p.drawRoundedRect(rf, Theme::TileRadius, Theme::TileRadius);
                 p.setBrush(g);
             }
             else
-                p.setBrush(Skin::mix(tileBg(), tileHot(0.07), t.hover));
+                p.setBrush(!Theme::Light ? Skin::mix(tileBg(), tileHot(0.07), t.hover)   // на светлой карточке плитка светлее её, серая смотрелась бы грязной
+                                         : withAlpha(Qt::white, qMin(0.8, 0.42 * tileAlpha() / 0.08 + 0.22 * t.hover)));
             p.setPen(QPen(white(0.10 + 0.14 * t.hover), 1));
             p.drawRoundedRect(rf, Theme::TileRadius, Theme::TileRadius);
 
             const qreal s = k();
             const Size sz = sizeOf(r);
             const bool labels = t.showLabel && Theme::Cell >= Theme::LabelMinCell;
-            auto glowIcon = [&](const QRect& ir) {
-                // Мягкий цветной блик за иконкой
-                QRadialGradient gl(QRectF(ir).center(), ir.width() * 0.85);
-                gl.setColorAt(0, withAlpha(tint, 0.30));
-                gl.setColorAt(1, withAlpha(tint, 0.0));
-                p.setPen(Qt::NoPen);
-                p.setBrush(gl);
-                p.drawEllipse(QRectF(ir).adjusted(-ir.width() * 0.6, -ir.height() * 0.6, ir.width() * 0.6, ir.height() * 0.6));
+            auto drawIcon = [&](const QRect& ir) {
                 tile.isFolder ? paintFolderIcons(p, tile, ir, ir.width(), t.icon) : t.icon(p, tile.item, ir);
             };
             if (!labels && sz != Size::S)
@@ -911,36 +1009,36 @@ namespace
                 const int ip = qRound(Theme::Cell * (sz == Size::L ? 1.56 : sz == Size::W ? 1.04 : 0.86));
                 QRect ir(0, 0, ip, ip);
                 ir.moveCenter(r.center());
-                glowIcon(ir);
+                drawIcon(ir);
             }
             else if (sz == Size::S)
             {
                 QRect ir(0, 0, qRound(Theme::Cell * 0.62), qRound(Theme::Cell * 0.62));
                 ir.moveCenter(r.center());
-                glowIcon(ir);
+                drawIcon(ir);
             }
             else if (sz == Size::W)
             {
                 const int ip = qRound(Theme::Cell * 1.0);
                 QRect ir(0, 0, ip, ip);
                 ir.moveCenter(QPoint(r.x() + qRound(18 * s) + ip / 2, r.center().y()));
-                glowIcon(ir);
+                drawIcon(ir);
                 if (labels)
                     drawLabel(p, QRect(ir.right() + qRound(14 * s), r.y() + 6, r.right() - ir.right() - qRound(26 * s), r.height() - 12),
-                              tile.item.name, font(Font::TileBig), text(), 2, Qt::AlignLeft | Qt::AlignVCenter);
+                              Config::displayName(tile.item.name), font(Font::TileBig), text(), 2, Qt::AlignLeft | Qt::AlignVCenter);
             }
             else
             {
                 const bool large = sz == Size::L;
                 const int pad = qRound((large ? 18 : 12) * s);
                 const int ip = qRound(Theme::Cell * (large ? 1.5 : 0.80));
-                glowIcon(QRect(r.x() + pad, r.y() + pad, ip, ip));
+                drawIcon(QRect(r.x() + pad, r.y() + pad, ip, ip));
                 if (labels)
                 {
                     const QFont f = font(large ? Font::TileBig : Font::Tile);
                     const int lh = QFontMetrics(f).height();
                     const QRect lr(r.x() + pad, r.y() + pad + ip + 2, r.width() - 2 * pad, r.bottom() - qRound(10 * s) - (r.y() + pad + ip + 2));
-                    drawLabel(p, lr, tile.item.name, f, text(), qMax(1, qMin(2, lr.height() / lh)), Qt::AlignLeft | Qt::AlignBottom);
+                    drawLabel(p, lr, Config::displayName(tile.item.name), f, text(), qMax(1, qMin(2, lr.height() / lh)), Qt::AlignLeft | Qt::AlignBottom);
                 }
             }
             p.restore();
@@ -949,7 +1047,7 @@ namespace
         void paintFocus(QPainter& p, const QRect& r) const override
         {
             p.setRenderHint(QPainter::Antialiasing);
-            p.setPen(QPen(QColor(0xA9, 0xB4, 0xFF), 2));
+            p.setPen(QPen(text(), 2));
             p.setBrush(Qt::NoBrush);
             p.drawRoundedRect(QRectF(r).adjusted(-2, -2, 2, 2), Theme::TileRadius + 3, Theme::TileRadius + 3);
         }
@@ -958,16 +1056,22 @@ namespace
         {
             p.setRenderHint(QPainter::Antialiasing);
             p.setPen(Qt::NoPen);
-            p.setBrush(accGrad(r));
+            p.setBrush(text());
             p.drawRoundedRect(QRectF(r).adjusted(0, -2, 0, 2), 2, 2);
         }
 
-        void paintFolderTarget(QPainter& p, const QRect& r) const override { paintFocus(p, r); }
+        void paintFolderTarget(QPainter& p, const QRect& r) const override
+        {
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(text(0.85), 2));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(QRectF(r).adjusted(-2, -2, 2, 2), Theme::TileRadius + 3, Theme::TileRadius + 3);
+        }
 
         void paintNewGroup(QPainter& p, const QRect& r) const override
         {
             p.setRenderHint(QPainter::Antialiasing);
-            QPen pen(QBrush(accGrad(r)), 1.5, Qt::DashLine);
+            QPen pen(text(0.8), 1.5, Qt::DashLine);
             p.setPen(pen);
             p.setBrush(white(0.03));
             p.drawRoundedRect(QRectF(r).adjusted(1, 1, -1, -1), Theme::GroupRadius, Theme::GroupRadius);
@@ -991,56 +1095,63 @@ namespace
                 // Буква — в цветной «пилюле»
                 const QRectF pill(r.x() + 4, r.bottom() - 26, 24, 22);
                 p.setPen(Qt::NoPen);
-                p.setBrush(accGrad(pill));
+                p.setBrush(white(0.14));
                 p.drawRoundedRect(pill, 8, 8);
                 p.setFont(font(Font::ListSection));
-                p.setPen(Qt::white);
+                p.setPen(text());
                 p.drawText(pill, Qt::AlignCenter, title);
                 return;
             }
             p.setFont(font(Font::ListSection));
             p.setPen(text(0.5));
-            p.drawText(r.adjusted(6, 0, 0, -6), Qt::AlignLeft | Qt::AlignBottom, title.toUpper());
+            p.drawText(r.adjusted(6, 0, 0, -6), Qt::AlignLeft | Qt::AlignBottom, title);
         }
 
         void paintListRow(QPainter& p, const ListRowPaint& row) const override
         {
+            if (row.large)
+            {
+                paintBestRow(p, row, white(row.pressed ? 0.14 : row.selected ? 0.11 : 0.08), 10, text(), text(0.65));
+                return;
+            }
             p.setRenderHint(QPainter::Antialiasing);
-            if (row.hover || row.selected)
+            if (row.hover > 0 || row.selected)
             {
                 p.setPen(Qt::NoPen);
-                p.setBrush(white(row.pressed ? 0.14 : row.selected ? 0.11 : 0.08));
+                p.setBrush(white((row.pressed ? 0.14 : row.selected ? 0.11 : 0.08) * rowPlate(row)));
                 p.drawRoundedRect(QRectF(row.r), 10, 10);
                 if (row.selected)
                 {
                     const QRectF bar(row.r.x() + 3, row.r.center().y() - 8, 3, 16);
-                    p.setBrush(accGrad(bar));
+                    p.setBrush(text());
                     p.drawRoundedRect(bar, 1.5, 1.5);
                 }
             }
             const QRect ir(row.r.x() + 12, row.r.center().y() - Theme::ListIcon / 2, Theme::ListIcon, Theme::ListIcon);
             row.icon(p, *row.item, ir);
             const QRect tr(ir.right() + 10, row.r.y(), row.r.right() - ir.right() - 14, row.r.height());
-            drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), text(), QColor(0xA9, 0xB4, 0xFF));
+            drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), text());
         }
     };
 
     // =====================================================================================
-    // Fluent Glass — утончённый Windows 11: живое стекло, слоистые поверхности, мягкая подсветка, один сдержанный акцент.
+    // Fluent — Windows 11: полупрозрачный фон в оттенке обоев, один лист под содержимым, группы без карточек.
     // =====================================================================================
     class FluentSkin : public Skin
     {
     public:
         int kind() const override { return Fluent; }
+        // От этого класса идёт и «Стекло»: лист, линии и малые углы полей — только у самого Fluent
+        bool sheet() const { return kind() == Fluent; }
 
         void applyMetrics() const override
         {
             Theme::ContentMargin = 18;
             Theme::CellGap = 4;
-            Theme::TileRadius = 8;
+            Theme::TileRadius = 4;
             Theme::GroupPad = 12;
             Theme::GroupHeader = 36;
-            Theme::GroupRadius = 12;
+            Theme::GroupRadius = 8;
             Theme::GroupGapX = 20;
             Theme::GroupGapY = 14;
             Theme::TitleFontPx = 14;
@@ -1053,11 +1164,11 @@ namespace
         void preset(Settings& s) const override
         {
             Skin::preset(s);
-            s.background = QColor(0x1A, 0x1C, 0x24);
+            s.background = QColor::fromRgb(Settings::FluentBack);   // пока цвет такой, фон берёт оттенок обоев
             s.opacity = 70;
             s.effect = Settings::Effect::Acrylic;
-            s.radius = 12;
-            s.accent = QColor(0x8C, 0xB8, 0xFF);
+            s.radius = 8;
+            s.accent = QColor::fromRgb(Settings::FluentAccent);
             s.textColor = QColor(0xF5, 0xF6, 0xFA);
             s.groupOpacity = 6;
             s.tileOpacity = 6;
@@ -1082,6 +1193,7 @@ namespace
         }
 
         int searchFieldHeight() const override { return 36; }
+        int titleCenterY(const QRect& header) const override { return header.center().y() + 1; }
 
         // Сведения — обычным регистром, разделители-точки как в Windows 11.
         void paintToolbarInfo(QPainter& p, const QRect& r, const QStringList& parts) const override
@@ -1121,25 +1233,27 @@ namespace
             st.border = white(0.08);
             st.hoverBg = white(0.08);
             st.playBg = Theme::Accent.color();
-            st.playGlyph = QColor(0x10, 0x12, 0x18);
+            st.playGlyph = Theme::onFill(Theme::Accent.color());
             st.glyph = text(0.85);
             st.title = makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 12, QFont::DemiBold);
             st.sub = makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 11);
             st.titleColor = text(0.95);
-            st.subColor = text(0.6);
+            st.subColor = text(sheet() ? 0.8 : 0.6);
             return st;
         }
 
         void paintStatusBar(QPainter& p, const QRect& r, const QString& name, const QString& path,
                             const QString& location, const QStringList& hints) const override
         {
-            // Нижняя полоса чуть светлее панели, с тонкой линией сверху — как подвал «Пуска» Windows 11.
-            p.fillRect(r, white(0.025));
-            p.fillRect(QRect(r.left(), r.top(), r.width(), 1), white(0.07));
+            if (!sheet())   // у Fluent низ отделяет край листа
+            {
+                p.fillRect(r, white(0.025));
+                p.fillRect(QRect(r.left(), r.top(), r.width(), 1), white(0.07));
+            }
             p.setRenderHint(QPainter::Antialiasing);
             const QFont f = makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 12);
             const QFont keyF = makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 11);
-            const int left = paintHints(p, r.adjusted(0, 1, -Theme::ContentMargin - 2, 0), hints, f, text(0.6), true, 20,
+            const int left = paintHints(p, r.adjusted(0, 1, -Theme::ContentMargin - 2 - s_statusReserve, 0), hints, f, text(0.6), true, 20,
                                         [&](QPainter& pp, const QRectF& kr, const QString& key) {
                                             // Клавиша Windows 11: заливка, рамка и чуть более тёмная нижняя кромка.
                                             const QRectF k = kr.adjusted(0.5, 0.5, -0.5, -0.5);
@@ -1155,35 +1269,42 @@ namespace
             if (name.isEmpty())
                 return;
             // Акцентная «пилюля» перед названием — как индикатор выбранного пункта.
-            const int x = r.left() + 10 + Theme::ContentMargin;
+            const int x = r.left() + 10 + Theme::ContentInsetX; // на одной линии с поиском
             p.setPen(Qt::NoPen);
             p.setBrush(Theme::Accent.color());
             p.drawRoundedRect(QRectF(x, r.center().y() - 7, 3, 14), 1.5, 1.5);
-            paintHoverName(p, r.adjusted(0, 1, 0, 0), x + 12, left - 16, name, path, location, f, text(0.92), keyF, text(0.5));
+            paintHoverName(p, r.adjusted(0, 1, 0, 0), x + 12, left - 16, name, path, location, f, text(0.92), keyF, Theme::metaText(), Theme::metaText());
         }
 
-        void paintPanel(QPainter& p, const QRect& rect, const QImage& backdrop, int effect) const override
+        void paintSheet(QPainter& p, const QRect& window, const QRect& content) const override
         {
-            Skin::paintPanel(p, rect, backdrop, effect);
-            // Верхний «блик» стекла: белый 4.5 % → 0 на 160 px.
-            QPainterPath path;
-            const qreal rad = effect == 1 ? Skin::glassRadius() : Theme::Radius;
-            path.addRoundedRect(QRectF(rect).adjusted(1, 1, -1, -1), rad, rad);
-            QLinearGradient g(0, rect.top(), 0, rect.top() + 160);
-            g.setColorAt(0, white(0.045));
-            g.setColorAt(1, white(0.0));
-            p.fillPath(path, g);
+            if (!sheet())
+                return;
+            const qreal rad = Settings::get().shownEffect() == Settings::Effect::Acrylic ? Skin::glassRadius() : Theme::Radius;
+            QPainterPath win, area;
+            win.addRoundedRect(QRectF(window).adjusted(1, 1, -1, -1), rad, rad);
+            // Скруглены только углы у боковой полосы: справа лист уходит под край окна
+            area.addRoundedRect(QRectF(content).adjusted(0.5, 0.5, 20, -0.5), 8, 8);
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(white(0.07), 1));
+            p.setBrush(QColor(255, 255, 255, Theme::Light ? qRound(130 * Theme::lightPlate()) : 13));
+            p.drawPath(area.intersected(win));
+            p.restore();
         }
 
         void paintSidebarButton(QPainter& p, const SidebarButtonPaint& b) const override
         {
             p.setRenderHint(QPainter::Antialiasing);
             const QRectF r = QRectF(b.r).adjusted(3, 3, -3, -3);
-            if (b.hover || b.active)
+            if (b.hover > 0 || b.active)
             {
+                p.save();
+                squeeze(p, r, b.scale);
                 p.setPen(Qt::NoPen);
-                p.setBrush(white(b.pressed ? 0.05 : b.active ? 0.08 : 0.06));
+                p.setBrush(white(b.pressed ? 0.05 : b.active ? 0.08 : 0.06 * b.hover));
                 p.drawRoundedRect(r, 6, 6);
+                p.restore();
             }
             if (b.active)
             {
@@ -1198,28 +1319,20 @@ namespace
             const bool active = !txt.isEmpty() || focused;
             const bool hasText = !txt.isEmpty();
             const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
-            p.setPen(QPen(white(0.08), 1));
-            p.setBrush(white(active ? 0.04 : 0.06));
-            p.drawRoundedRect(rf, 8, 8);
-            if (active)
-            {
-                // Фокус как у полей Windows 11: акцентная линия по нижней кромке.
-                QPainterPath clip;
-                clip.addRoundedRect(rf, 8, 8);
-                p.save();
-                p.setClipPath(clip);
-                p.fillRect(QRectF(rf.left(), rf.bottom() - 2, rf.width(), 2), Theme::Accent.color());
-                p.restore();
-            }
-            drawSearchGlyph(p, QRectF(r.x() + 12, r.center().y() - 8, 16, 16), text(active ? 0.85 : 0.55));
+            p.setPen(QPen(active ? Theme::TextColor.color() : white(0.08), 1));
+            p.setBrush(sheet() ? white(active ? 0.04 : 0.06) : Theme::Light ? QColor(255, 255, 255, active ? 120 : 90) : QColor(0, 0, 0, active ? 110 : 84));   // на стекле — тёмное поле: текст читается на любых обоях
+            const qreal fieldRad = sheet() ? 4 : 8;
+            p.drawRoundedRect(rf, fieldRad, fieldRad);
+            drawSearchGlyph(p, QRectF(r.x() + 12, r.center().y() - 8, 16, 16), text(0.85));
             const QFont f = font(Font::Search);
             const QFontMetrics fm(f);
             const QRect tr = r.adjusted(38, 0, -14, 0);
             p.setFont(f);
-            p.setPen(hasText ? text() : text(0.55));
+            p.setPen(hasText ? text() : text(0.82));
+            paintSearchSelection(p, tr, fm, txt);
             if (!(focused && !hasText))
                 p.drawText(tr, Qt::AlignLeft | Qt::AlignVCenter,
-                           fm.elidedText(hasText ? txt : TXT("Поиск приложений, параметров и файлов"), Qt::ElideRight, tr.width()));
+                           fm.elidedText(hasText ? txt : TXT("Поиск программ, параметров и файлов"), Qt::ElideRight, tr.width()));
             if (active && caret)
                 p.fillRect(QRectF(tr.x() + qMin(fm.horizontalAdvance(txt), tr.width()) + 1, r.center().y() - 8, 1, 16), text());
         }
@@ -1228,7 +1341,25 @@ namespace
         {
             const Group& gr = *g.group;
             p.setRenderHint(QPainter::Antialiasing);
-            if (!gr.clean)
+            if (sheet())
+            {
+                // Очень лёгкая подложка без рамки, свой цвет группы — тонкой линией под заголовком
+                // (чёрный и серый — нет: чёрная черта на тёмном листе выглядит ошибкой)
+                const bool own = gr.color.isValid() && gr.color.hslSaturationF() > 0.2f && gr.color.lightnessF() > 0.08f && gr.color.lightnessF() < 0.95f;
+                const QColor line = own ? QColor::fromHslF(qMax(0.0f, gr.color.hslHueF()), gr.color.hslSaturationF(),
+                                                           Theme::Light ? qMin(0.45f, gr.color.lightnessF()) : qMax(0.60f, gr.color.lightnessF()))
+                                        : QColor();
+                if (!gr.clean)
+                {
+                    p.setPen(Qt::NoPen);
+                    p.setBrush(Theme::Light ? withAlpha(Qt::white, qMin(0.9, Theme::GroupBg.a / 255.0 * 6.5) * Theme::lightPlate()) : withAlpha(::groupBg(), Theme::GroupBg.a / 255.0 * 0.75));
+                    p.drawRoundedRect(QRectF(g.frame), Theme::GroupRadius, Theme::GroupRadius);
+                }
+                if (own || gr.clean)   // без подложки заголовок отделяет линия
+                    p.fillRect(QRectF(g.header.x() + Theme::GroupPad, g.header.bottom(), g.frame.width() - 2 * Theme::GroupPad, own ? 2 : 1),
+                               own ? line : white(0.13));
+            }
+            else if (!gr.clean)
             {
                 const QRectF fr = QRectF(g.frame).adjusted(0.5, 0.5, -0.5, -0.5);
                 p.setPen(QPen(white(0.08), 1));
@@ -1245,8 +1376,11 @@ namespace
             const QFont f = font(Font::GroupTitle);
             const QFontMetrics fm(f);
             p.setFont(f);
-            const QRect tr(g.header.x() + Theme::GroupPad, g.header.y() + 2, g.header.width() - 2 * Theme::GroupPad, g.header.height() - 2);
-            auto label = [&](int i) { return gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title; };
+            const QRect tr(g.header.x() + Theme::GroupPad, g.header.y() + 2,
+                           g.header.width() - 2 * Theme::GroupPad - g.reserveRight, g.header.height() - 2);
+            auto label = [&](int i) {
+                return g.tabText ? g.tabText(i) : gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title;
+            };
             if (gr.tabs.size() == 1)
             {
                 p.setPen(gr.title().isEmpty() ? text(0.45) : text(0.92));
@@ -1257,13 +1391,14 @@ namespace
             {
                 const QRect r = g.tabRect(i);
                 const bool act = i == gr.activeTab;
-                if (g.hoverTab == i && !act)
+                const qreal h = g.tabHover(i);
+                if (h > 0 && !act)
                 {
                     p.setPen(Qt::NoPen);
-                    p.setBrush(white(0.06));
+                    p.setBrush(white(0.06 * h));
                     p.drawRoundedRect(QRectF(r), 6, 6);
                 }
-                p.setPen(act ? text() : text(g.hoverTab == i ? 0.78 : 0.55));
+                p.setPen(act ? text() : text(sheet() ? 0.80 + 0.15 * h : 0.55 + 0.23 * h));
                 p.drawText(r, Qt::AlignCenter, label(i));
                 if (act)
                 {
@@ -1275,6 +1410,16 @@ namespace
             }
         }
 
+        void paintWidgetTile(QPainter& p, const QRect& r) const override
+        {
+            // Fluent: плитки прозрачные, виджету нужна мягкая подложка, чтобы читался как карточка
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(QPen(white(0.06), 1));
+            p.setBrush(withAlpha(Theme::TileBg.color(), std::max(0.05, tileAlpha())));
+            p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), Theme::TileRadius + 2, Theme::TileRadius + 2);
+            p.restore();
+        }
         void paintTile(QPainter& p, const TilePaint& t) const override
         {
             const QRect& r = t.r;
@@ -1283,7 +1428,7 @@ namespace
             p.setRenderHint(QPainter::Antialiasing);
             pressTransform(p, r, t.pressed, 0.97);
             const QRectF rf = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
-            if (t.hover > 0.01)
+            if (t.hover > 0.01 && !sheet())   // на листе только подсветка: тень просвечивала бы сквозь неё грязным пятном
             {
                 // Мягкая тень при наведении — несколько полупрозрачных слоёв вместо размытия.
                 p.setPen(Qt::NoPen);
@@ -1293,11 +1438,11 @@ namespace
                     p.drawRoundedRect(rf.adjusted(-i, -i + 2, i, i + 2), Theme::TileRadius + i, Theme::TileRadius + i);
                 }
             }
-            const qreal base = t.clean ? tileAlpha() : 0.0;
+            const qreal base = t.clean && !sheet() ? tileAlpha() : 0.0;   // у Fluent карточек нет ни у групп, ни у плиток
             if (base > 0 || t.hover > 0.01)
             {
                 p.setPen(QPen(white(0.04 + 0.08 * t.hover), 1));
-                p.setBrush(withAlpha(Theme::TileBg.color(), t.pressed ? 0.04 : base + 0.05 * t.hover + (t.clean ? 0 : 0.03 * t.hover)));
+                p.setBrush(withAlpha(Theme::TileBg.color(), t.pressed ? (sheet() ? 0.07 : 0.04) : sheet() ? (Theme::Light ? 0.08 : 0.12) * t.hover : base + 0.05 * t.hover + (t.clean ? 0 : 0.03 * t.hover)));
                 p.drawRoundedRect(rf, Theme::TileRadius, Theme::TileRadius);
             }
 
@@ -1328,7 +1473,7 @@ namespace
                 tile.isFolder ? paintFolderIcons(p, tile, ir, ip, t.icon) : t.icon(p, tile.item, ir);
                 if (labels)
                     drawLabel(p, QRect(ir.right() + qRound(14 * s), r.y() + 6, r.right() - ir.right() - qRound(24 * s), r.height() - 12),
-                              tile.item.name, font(Font::TileBig), text(0.95), 2, Qt::AlignLeft | Qt::AlignVCenter);
+                              Config::displayName(tile.item.name), font(Font::TileBig), text(0.95), 2, Qt::AlignLeft | Qt::AlignVCenter);
             }
             else
             {
@@ -1341,7 +1486,7 @@ namespace
                 ir.moveCenter(QPoint(r.center().x(), labels ? (r.y() + lr.y()) / 2 + 2 : r.center().y()));
                 tile.isFolder ? paintFolderIcons(p, tile, ir, ip, t.icon) : t.icon(p, tile.item, ir);
                 if (labels)
-                    drawLabel(p, lr, tile.item.name, f, text(0.86), 2, Qt::AlignHCenter | Qt::AlignTop);
+                    drawLabel(p, lr, Config::displayName(tile.item.name), f, text(0.86), 2, Qt::AlignHCenter | Qt::AlignTop);
             }
             p.restore();
         }
@@ -1361,7 +1506,7 @@ namespace
         {
             p.setRenderHint(QPainter::Antialiasing);
             p.setPen(Qt::NoPen);
-            p.setBrush(Theme::Accent.color());
+            p.setBrush(text());
             p.drawRoundedRect(QRectF(r).adjusted(0, 2, 0, -2), 1.5, 1.5);
         }
 
@@ -1386,22 +1531,104 @@ namespace
 
         void paintListRow(QPainter& p, const ListRowPaint& row) const override
         {
+            if (row.large)
+            {
+                paintBestRow(p, row, white(row.pressed ? 0.04 : row.selected ? 0.08 : 0.06), 8, text(0.92), text(0.65));
+                return;
+            }
             p.setRenderHint(QPainter::Antialiasing);
-            if (row.hover || row.selected)
+            if (row.hover > 0 || row.selected)
             {
                 p.setPen(Qt::NoPen);
-                p.setBrush(white(row.pressed ? 0.04 : row.selected ? 0.08 : 0.06));
+                p.setBrush(white((row.pressed ? 0.04 : row.selected ? 0.08 : 0.06) * rowPlate(row)));
                 p.drawRoundedRect(QRectF(row.r), 6, 6);
                 if (row.selected)
                 {
-                    p.setBrush(Theme::Accent.color());
+                    p.setBrush(text());
                     p.drawRoundedRect(QRectF(row.r.x() + 2, row.r.center().y() - 8, 3, 16), 1.5, 1.5);
                 }
             }
             const QRect ir(row.r.x() + 12, row.r.center().y() - Theme::ListIcon / 2, Theme::ListIcon, Theme::ListIcon);
             row.icon(p, *row.item, ir);
             const QRect tr(ir.right() + 12, row.r.y(), row.r.right() - ir.right() - 16, row.r.height());
-            drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), text(0.92), Theme::Accent.color());
+            drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), text(0.92));
+        }
+    };
+
+    // =====================================================================================
+    // Стекло — одна пластина «жидкого стекла» на всё меню: выпуклая кромка с мыльным переливом, малые углы.
+    // Группы и плитки лежат прямо на ней, без своих рамок. Раскладка и шрифты как у Fluent.
+    // =====================================================================================
+    class GlassSkin : public FluentSkin
+    {
+    public:
+        int kind() const override { return Glass; }
+
+        void applyMetrics() const override
+        {
+            FluentSkin::applyMetrics();
+            Theme::CellGap = 6;
+            Theme::TileRadius = 6;
+            Theme::GroupRadius = 8;
+        }
+
+        void preset(Settings& s) const override
+        {
+            FluentSkin::preset(s);
+            s.background = QColor(0x10, 0x14, 0x1C);
+            s.opacity = 0;
+            s.effect = Settings::Effect::Liquid;
+            s.blurRadius = 10;
+            s.glassStrength = 70;
+            s.radius = 8;
+            s.accent = QColor(0x7D, 0xD3, 0xFC);
+            s.textColor = QColor(0xFF, 0xFF, 0xFF);
+            s.border = false;   // кромку рисует само стекло
+        }
+
+        qreal groupCardRadius() const override { return Theme::GroupRadius; }
+
+        // Подложки группы и её цвета нет: заголовок и плитки лежат на общем стекле
+        void paintGroup(QPainter& p, const GroupPaint& g) const override
+        {
+            Group plain = *g.group;
+            plain.color = QColor();
+            plain.clean = true;
+            GroupPaint gp = g;
+            gp.group = &plain;
+            FluentSkin::paintGroup(p, gp);
+        }
+
+        // Плитка без подложки, какой бы вид ни был у группы; подсветка только при наведении
+        void paintTile(QPainter& p, const TilePaint& t) const override
+        {
+            TilePaint bare = t;
+            bare.clean = false;
+            FluentSkin::paintTile(p, bare);
+        }
+
+        void paintPanel(QPainter& p, const QRect& rect, const QImage& backdrop, int effect) const override
+        {
+            Skin::paintPanel(p, rect, backdrop, effect);   // без верхнего блика Fluent: свет считает само стекло
+            // Лёгкое затемнение под текстом; кромка с переливом остаётся чистой
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0, 0, 0, 4));   // десять тонких слоёв: затемнение нарастает от края без видимой границы
+            for (int i = 0; i < 10; ++i)
+                p.drawRoundedRect(QRectF(rect).adjusted(4 + 2 * i, 4 + 2 * i, -4 - 2 * i, -4 - 2 * i), 8, 8);
+            p.restore();
+        }
+
+        // Виджету — еле заметная подложка без рамки
+        void paintWidgetTile(QPainter& p, const QRect& r) const override
+        {
+            p.save();
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setPen(Qt::NoPen);
+            p.setBrush(white(0.06));
+            p.drawRoundedRect(QRectF(r), Theme::TileRadius + 2, Theme::TileRadius + 2);
+            p.restore();
         }
     };
 }
@@ -1409,3 +1636,4 @@ namespace
 Skin* makeStudioSkin() { return new StudioSkin; }
 Skin* makeBentoSkin() { return new BentoSkin; }
 Skin* makeFluentSkin() { return new FluentSkin; }
+Skin* makeGlassSkin() { return new GlassSkin; }

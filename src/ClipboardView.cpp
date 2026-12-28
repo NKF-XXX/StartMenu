@@ -19,10 +19,23 @@ namespace
     constexpr int kHeader = 40;
     constexpr int kTextRow = 54;
     constexpr int kImageRow = 84;
+
+    // Подписи — шрифтом списка, как у виджетов
+    QFont captionFont()
+    {
+        QFont f = Skin::current().font(Skin::Font::ListRow);
+        f.setPixelSize(11);
+        return f;
+    }
 }
 
 ClipboardView::ClipboardView(QWidget* parent)
-    : QWidget(parent)
+    : QWidget(parent), m_ticker(this, [this](double ms) {
+          const bool more = m_glide.step(ms);
+          m_scroll = m_glide.at();
+          update();
+          return more;
+      })
 {
     setMouseTracking(true);
 }
@@ -41,9 +54,16 @@ void ClipboardView::reload()
     for (const auto& e : m_items)
         m_previews.append(e.text.left(400));
     m_selected = m_items.isEmpty() ? -1 : 0;
-    m_scroll = 0;
+    jumpScroll(0);
     m_hover = -1;
     update();
+}
+
+void ClipboardView::jumpScroll(int y)
+{
+    m_ticker.stop();
+    m_scroll = y;
+    m_glide.jump(y);
 }
 
 int ClipboardView::rowHeight(int i) const
@@ -59,14 +79,6 @@ QRect ClipboardView::rowRect(int i) const
     return QRect(Theme::ContentInsetX, y, qMin(width() - Theme::ContentInsetX - 8, 900), rowHeight(i));
 }
 
-int ClipboardView::contentHeight() const
-{
-    int h = kHeader;
-    for (int i = 0; i < m_items.size(); ++i)
-        h += rowHeight(i) + 4;
-    return h;
-}
-
 QRect ClipboardView::clearRect() const
 {
     const int w = qMin(width() - Theme::ContentInsetX - 8, 900);
@@ -78,18 +90,37 @@ int ClipboardView::rowAt(const QPoint& pos) const
     if (pos.y() < kHeader)
         return -1;
     for (int i = 0; i < m_items.size(); ++i)
-        if (rowRect(i).contains(pos))
+        if (const QRect r = rowRect(i); r.contains(pos) && (r.bottom() <= height() - 4 || r.top() <= kHeader))
             return i;
     return -1;
 }
 
+// Прокрутка — только по целым строкам: в покое m_scroll равен месту начала какой-то строки
+int ClipboardView::rowTop(int i) const
+{
+    int y = 0;
+    for (int k = 0; k < i; ++k)
+        y += rowHeight(k) + 4;
+    return y;
+}
+
+int ClipboardView::maxScroll() const
+{
+    const int room = height() - kHeader - 4, all = rowTop(int(m_items.size())) - 4;
+    int i = 0;
+    while (i + 1 < m_items.size() && all - rowTop(i) > room)
+        ++i;
+    return rowTop(i);
+}
+
 void ClipboardView::ensureVisible(int i)
 {
-    const QRect r = rowRect(i).translated(0, m_scroll);
-    if (r.top() - kHeader < m_scroll)
-        m_scroll = qMax(0, r.top() - kHeader);
-    else if (r.bottom() > m_scroll + height() - 8)
-        m_scroll = r.bottom() - height() + 8;
+    const int room = height() - kHeader - 4;
+    m_scroll = qMin(m_glide.target, rowTop(i));
+    for (int k = 0; k < i && rowTop(i) + rowHeight(i) - m_scroll > room; ++k)
+        if (rowTop(k) >= m_scroll)
+            m_scroll = rowTop(k + 1);
+    jumpScroll(m_scroll);   // клавиши — точно и сразу
 }
 
 QPixmap ClipboardView::thumb(const ClipboardStore::Entry& e)
@@ -121,7 +152,7 @@ void ClipboardView::paintEvent(QPaintEvent*)
     if (!m_items.isEmpty())
     {
         const QRect cr = clearRect();
-        p.setFont(sk.font(Skin::Font::Meta));
+        p.setFont(captionFont());
         p.setPen(m_clearHover ? text : sub);
         p.drawText(cr, Qt::AlignRight | Qt::AlignVCenter, TXT("Очистить историю"));
     }
@@ -136,12 +167,20 @@ void ClipboardView::paintEvent(QPaintEvent*)
 
     p.setClipRect(QRect(0, kHeader, width(), height() - kHeader));
     const QFont rowFont = sk.font(Skin::Font::ListRow);
-    const QFont meta = sk.font(Skin::Font::Meta);
+    const QFont meta = captionFont();
     const QFontMetrics fm(rowFont);
     for (int i = 0; i < m_items.size(); ++i)
     {
         const QRect r = rowRect(i);
-        if (r.bottom() < kHeader || r.top() > height())
+        // В покое — только целые записи: нижняя не режется пополам. Пока едет, видны и части, у цели нижняя гаснет
+        const bool cut = r.bottom() > height() - 4 && r.top() > kHeader;
+        if (m_ticker.active())
+        {
+            if (r.bottom() < kHeader || r.top() >= height())
+                continue;
+            p.setOpacity(cut ? std::min(1.0, std::abs(m_glide.target - m_glide.pos) / 24.0) : 1.0);
+        }
+        else if (r.top() < kHeader || cut)
             continue;
         const ClipboardStore::Entry& e = m_items[i];
         const bool hot = i == m_hover, sel = i == m_selected;
@@ -222,14 +261,11 @@ void ClipboardView::paintEvent(QPaintEvent*)
         {
             const QRectF g(body.x(), r.center().y() - 10, 20, 20);
             Glyphs::draw(p, Glyphs::Kind::Folder, g, sub, Theme::PanelBg.color());
-            QString names;
-            for (const QString& f : e.files)
-                names += (names.isEmpty() ? QString() : QStringLiteral(", ")) + QFileInfo(f).fileName();
             const QRect tr(body.x() + 30, body.y(), body.width() - 30, body.height());
             p.setFont(rowFont);
             p.setPen(text);
             p.drawText(QRect(tr.x(), tr.y() + 2, tr.width(), tr.height() / 2), Qt::AlignLeft | Qt::AlignVCenter,
-                       fm.elidedText(e.files.size() == 1 ? names : TXT("%1 файлов: %2").arg(e.files.size()).arg(names),
+                       fm.elidedText(ClipboardStore::filesTitle(e),
                                      Qt::ElideRight, tr.width()));
             p.setPen(sub);
             p.drawText(QRect(tr.x(), tr.center().y(), tr.width(), tr.height() / 2), Qt::AlignLeft | Qt::AlignVCenter,
@@ -279,8 +315,34 @@ void ClipboardView::mouseReleaseEvent(QMouseEvent* e)
 
 void ClipboardView::wheelEvent(QWheelEvent* e)
 {
-    const int maxScroll = qMax(0, contentHeight() - height() + 8);
-    m_scroll = std::clamp(m_scroll - e->angleDelta().y() / 2, 0, maxScroll);
+    const int delta = e->angleDelta().y();
+    // Крутнули обратно, пока едет, — считаем от того места, где сейчас
+    const bool back = (m_glide.target - m_glide.pos) * delta > 0;
+    if (back)
+        m_wheel = 0;
+    m_wheel += delta;
+    const int steps = m_wheel / 120;
+    m_wheel %= 120;
+    if (!steps)
+        return;
+    const int from = back ? m_scroll : m_glide.target;
+    int first = 0;
+    if (steps > 0)   // вверх: от первой строки не выше from
+        while (first + 1 < m_items.size() && rowTop(first) < from)
+            ++first;
+    else             // вниз: от последней строки не ниже from
+        while (first + 1 < m_items.size() && rowTop(first + 1) <= from)
+            ++first;
+    first = std::clamp(first - steps, 0, qMax(0, int(m_items.size()) - 1));
+    const int to = qMin(rowTop(first), maxScroll());
+    if (!Theme::motion())
+        jumpScroll(to);
+    else
+    {
+        m_glide.target = to;
+        if (m_glide.moving())
+            m_ticker.kick();
+    }
     update();
 }
 
@@ -304,27 +366,38 @@ void ClipboardView::contextMenuEvent(QContextMenuEvent* e)
     const int i = rowAt(e->pos());
     if (i < 0)
         return;
-    QMenu menu(this);
+    const ClipboardStore::Entry entry = m_items[i];   // пока открыто меню, список могли перечитать
+    emit busyChanged(true);
+    const Chosen chosen = execEntryMenu(this, entry, e->globalPos());
+    emit busyChanged(false);
+    if (chosen == Chosen::Paste)
+        emit pasteRequested(entry);
+    else if (chosen == Chosen::Changed)
+        reload();
+}
+
+ClipboardView::Chosen ClipboardView::execEntryMenu(QWidget* parent, const ClipboardStore::Entry& entry, const QPoint& global)
+{
+    QMenu menu(parent);
     QAction* paste = menu.addAction(TXT("Вставить"));
     QAction* copy = menu.addAction(TXT("Только скопировать"));
-    QAction* pin = menu.addAction(m_items[i].pinned ? TXT("Открепить") : TXT("Закрепить"));
+    QAction* pin = menu.addAction(entry.pinned ? TXT("Открепить") : TXT("Закрепить"));
     menu.addSeparator();
     QAction* del = menu.addAction(TXT("Удалить"));
-    emit busyChanged(true);
-    QAction* chosen = menu.exec(e->globalPos());
-    emit busyChanged(false);
+    const QAction* chosen = menu.exec(global);
     if (chosen == paste)
-        emit pasteRequested(m_items[i]);
-    else if (chosen == copy)
-        ClipboardStore::putToClipboard(m_items[i]);
-    else if (chosen == pin)
+        return Chosen::Paste;
+    if (chosen == copy)
+        return ClipboardStore::putToClipboard(entry) ? Chosen::Copied : Chosen::Nothing;
+    if (chosen == pin)
     {
-        ClipboardStore::togglePin(m_items[i]);
-        reload();
+        ClipboardStore::togglePin(entry);
+        return Chosen::Changed;
     }
-    else if (chosen == del)
+    if (chosen == del)
     {
-        ClipboardStore::remove(m_items[i]);
-        reload();
+        ClipboardStore::remove(entry);
+        return Chosen::Changed;
     }
+    return Chosen::Nothing;
 }

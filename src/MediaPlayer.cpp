@@ -1,6 +1,8 @@
 #include "MediaPlayer.h"
 #include "Lang.h"
 #include "MediaSession.h"
+#include "PanelMenu.h"
+#include "PlayerSpill.h"
 #include "Settings.h"
 #include "Config.h"
 #include "AppIcon.h"
@@ -11,12 +13,14 @@
 #include "Theme.h"
 
 #include <QContextMenuEvent>
+#include <QDateTime>
 #include <cmath>
 #include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPointer>
 #include <QTimer>
+#include <QVariantAnimation>
 
 #include <windows.h>
 #include <endpointvolume.h>
@@ -36,6 +40,7 @@ MediaPlayer::MediaPlayer(QWidget* parent)
     m_anim = new QTimer(this); // таймеры работают, только пока плеер на экране (см. showEvent/hideEvent)
     m_anim->setInterval(33);
     connect(m_anim, &QTimer::timeout, this, &MediaPlayer::animate);
+    connect(PlayerSpill::levelClock(), &QVariantAnimation::valueChanged, this, [this] { update(); }); // силу подсветки меняют ползунком
     hide(); // только после таймеров: hide() вызывает hideEvent, а он их останавливает
     if (Demo::active())
     {
@@ -62,13 +67,24 @@ MediaPlayer::MediaPlayer(QWidget* parent)
 MediaPlayer::~MediaPlayer()
 {
     m_watcher.reset(); // сначала останавливаем фоновый поток
-    if (m_meter)
-        m_meter->Release();
 }
 
 bool MediaPlayer::hasMedia() const
 {
-    return Settings::get().mediaPlayer > 0 && m_present && !m_dismissed;
+    return (m_widgetKind != 0 || Settings::get().mediaPlayer > 0) && m_present && !m_dismissed;
+}
+
+void MediaPlayer::setWidgetLayout(int kind)
+{
+    if (m_widgetKind == kind)
+        return;
+    m_widgetKind = kind;
+    m_panel = kind == 2;
+    resetHover();
+    endTrackFade();
+    setCursor(Qt::ArrowCursor);
+    updateAnimTimer();
+    update();
 }
 
 bool MediaPlayer::wantsPanel() const
@@ -81,7 +97,8 @@ void MediaPlayer::setPanel(bool panel)
     if (m_panel == panel)
         return;
     m_panel = panel;
-    m_hover = -1;
+    resetHover();
+    endTrackFade();
     updateAnimTimer();
     update();
 }
@@ -98,10 +115,47 @@ void MediaPlayer::command(Media::Command c, qint64 ms)
         m_watcher->command(c, ms);
 }
 
+bool MediaPlayer::light(QColor& a, QColor& b) const
+{
+    if (!hasMedia() || !m_playing)
+        return false;
+    if (Settings::get().mediaColor && m_glowA.isValid())
+    {
+        a = m_glowA;
+        b = m_glowB;
+    }
+    else
+        a = b = Theme::playerNeutral();
+    return true;
+}
+
+void MediaPlayer::playPause()
+{
+    command(Media::Command::PlayPause);
+}
+
 void MediaPlayer::setWindowShown(bool shown)
 {
     if (m_watcher)
         m_watcher->setActive(shown);
+}
+
+void MediaPlayer::setAsleep(bool on)
+{
+    if (on == m_asleep)
+        return;
+    m_asleep = on;
+    setWindowShown(!on);
+    if (on)
+        m_tick->stop();
+    else
+    {
+        refresh();
+        if (isVisible())
+            m_tick->start();
+        update();
+    }
+    updateAnimTimer();
 }
 
 // Значок источника звука: берём у Windows (Spotify — его логотип, браузер — значок браузера). Не нашли — наша иконка.
@@ -120,9 +174,102 @@ void MediaPlayer::resolveApp(const QString& appId)
     m_appPlate = b.plate;
 }
 
+void MediaPlayer::playerColors(QColor& tint, QColor& glowA, QColor& glowB) const
+{
+    if (Settings::get().mediaColor && m_glowA.isValid())
+    {
+        tint = glowA = m_glowA;   // кнопка «играть» и полоса — одного цвета
+        glowB = m_glowB;
+        if (const QColor back = Settings::menuBack(); back.isValid() && !Theme::Light && Theme::PanelBg.a < 128)
+        {
+            tint = glowA = Theme::apartFrom(glowA, back);
+            glowB = Theme::apartFrom(glowB, back);
+        }
+    }
+    else
+    {
+        tint = Theme::playerNeutral();
+        glowA = glowB = QColor(110, 110, 116); // подсветка без цвета: приглушённая, чтобы не слепила белым
+    }
+}
+
+namespace
+{
+    // Обложка «на полпути»: прошлая и поверх неё новая с силой t
+    QImage mixImages(const QImage& a, const QImage& b, qreal t)
+    {
+        if (a.isNull() || b.isNull())
+            return t < 0.5 ? a : b;
+        QImage out(b.size(), QImage::Format_ARGB32_Premultiplied);
+        out.fill(Qt::transparent);
+        QPainter p(&out);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        const QImage under = a.scaled(b.size(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        p.drawImage((b.width() - under.width()) / 2, (b.height() - under.height()) / 2, under);
+        p.setOpacity(t);
+        p.drawImage(0, 0, b);
+        return out;
+    }
+}
+
+MediaPlayer::Track MediaPlayer::shownTrack() const
+{
+    Track now{m_art, m_artBlur, m_appIcon, m_appSoft, m_appPlate, {}, {}, {}, m_title, m_artist, 1};
+    playerColors(now.tint, now.glowA, now.glowB);
+    if (m_trk >= 1)
+        return now;
+    // Переход перебили новым треком: продолжаем с того, что сейчас на экране
+    now.art = mixImages(m_from.art, now.art, m_trk);
+    now.artBlur = mixImages(m_from.artBlur, now.artBlur, m_trk);
+    if (m_trk < 0.5)
+    {
+        now.appIcon = m_from.appIcon;
+        now.appSoft = m_from.appSoft;
+        now.appPlate = m_from.appPlate;
+    }
+    now.tint = Skin::mix(m_from.tint, now.tint, m_trk);
+    now.glowA = Skin::mix(m_from.glowA, now.glowA, m_trk);
+    now.glowB = Skin::mix(m_from.glowB, now.glowB, m_trk);
+    if (m_from.title != m_title || m_from.artist != m_artist)
+    {
+        const qreal old = m_from.textAlpha * (1 - qMin(1.0, m_trk / 0.6)), fresh = qMax(0.0, (m_trk - 0.4) / 0.6);
+        if (old > fresh)
+        {
+            now.title = m_from.title;
+            now.artist = m_from.artist;
+        }
+        now.textAlpha = qMax(old, fresh);
+    }
+    return now;
+}
+
+void MediaPlayer::endTrackFade()
+{
+    m_trk = 1;
+    m_from = {};
+    m_trkTick.stop();
+}
+
+void MediaPlayer::repaintPart(int part)
+{
+    if (part == Skin::MediaBody)
+        update();
+    else
+        update(partRect(part).adjusted(-2, -2, 2, 2));
+}
+
+void MediaPlayer::resetHover()
+{
+    m_hover = m_pressed = -1;
+    m_hoverFade.clear();
+    m_pressFade.clear();
+}
+
 void MediaPlayer::apply(const Media::State& s)
 {
     const bool before = hasMedia();
+    const Track was = shownTrack();
+    bool newTrack = false;
     if (const QString app = QString::fromStdWString(s.app); app != m_app || m_appIcon.isNull())
         resolveApp(app);
     m_present = s.present;
@@ -144,6 +291,7 @@ void MediaPlayer::apply(const Media::State& s)
     const bool artArrived = key == m_key && m_art.isNull() && !s.art.empty() && !qEnvironmentVariableIsSet("STARTMENU_NO_ART");
     if (key != m_key || artArrived)
     {
+        newTrack = true;
         m_key = key;
         m_art = s.art.empty() ? QImage() : QImage::fromData(s.art.data(), int(s.art.size()));
         if (qEnvironmentVariableIsSet("STARTMENU_NO_ART"))
@@ -153,11 +301,7 @@ void MediaPlayer::apply(const Media::State& s)
                                    : m_art.scaled(24, 24, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation)
                                          .scaled(240, 240, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
         // Цвета подсветки: левая и правая половины обложки, насыщеннее и светлее; без обложки — акцент.
-        auto vivid = [](QColor c) {
-            float h, s, l;
-            c.getHslF(&h, &s, &l);
-            return QColor::fromHslF(h < 0 ? 0 : h, qMin(1.0f, s * 1.4f + 0.15f), qBound(0.45f, l * 1.2f, 0.68f));
-        };
+        const auto vivid = Theme::coverColor;
         if (!m_art.isNull())
         {
             // Самые «сочные» цвета обложки: из уменьшенной до 16×16 картинки берём насыщенный и заметный цвет,
@@ -214,6 +358,18 @@ void MediaPlayer::apply(const Media::State& s)
             m_dismissed = false;
     }
     updateAnimTimer();
+    if (newTrack)
+    {
+        // Плавно — только когда прошлый трек был на большой панели перед глазами
+        if (before && hasMedia() && m_panel && isVisible() && Theme::motion())
+        {
+            m_from = was;
+            m_trk = 0;
+            m_trkTick.kick();
+        }
+        else
+            endTrackFade();
+    }
     if (before != hasMedia())
         emit availabilityChanged();
     update();
@@ -221,6 +377,8 @@ void MediaPlayer::apply(const Media::State& s)
 
 QRect MediaPlayer::partRect(int part) const
 {
+    if (m_widgetKind == 2)
+        return Skin::mediaCardRect(rect(), part);
     return m_panel ? Skin::mediaPanelRect(rect(), part, Settings::get().mediaArt == 1) : Skin::mediaPartRect(rect(), part);
 }
 
@@ -264,57 +422,64 @@ void MediaPlayer::paintEvent(QPaintEvent*)
     m.canNext = m_canNext;
     m.hover = m_hover;
     m.pressed = m_pressed;
-    // Цвет плеера: акцент стиля или цвета обложки (если обложки нет — тоже акцент).
+    for (int i = 0; i < int(m.lit.size()); ++i)
+    {
+        m.lit[size_t(i)] = m_hoverFade.at(i);
+        m.push[size_t(i)] = m_pressFade.at(i);
+    }
+    // Цвет плеера: из обложки или нейтральный — то же правило у плеера на панели и у отсвета
     const Settings& s = Settings::get();
-    QColor ca, cb;
-    if (s.mediaColor == 1 && m_glowA.isValid())
+    QColor tint, ca, cb;
+    playerColors(tint, ca, cb);
+    if (m_trk < 1)
     {
-        ca = m_glowA;
-        cb = m_glowB;
+        tint = Skin::mix(m_from.tint, tint, m_trk);
+        ca = Skin::mix(m_from.glowA, ca, m_trk);
+        cb = Skin::mix(m_from.glowB, cb, m_trk);
+        m.trk = m_trk;
+        m.prevArt = m_from.art;
+        m.prevArtBlur = m_from.artBlur;
+        m.prevAppIcon = m_from.appIcon;
+        m.prevAppSoft = m_from.appSoft;
+        m.prevAppPlate = m_from.appPlate;
+        m.prevTitle = m_from.title;
+        m.prevArtist = m_from.artist;
+        m.prevTextAlpha = m_from.textAlpha;
     }
-    else
-    {
-        ca = Theme::Accent.color();
-        QColor h = ca.toHsl();
-        h.setHslF(std::fmod(h.hslHueF() + 0.10f + 1.0f, 1.0f), h.hslSaturationF(), h.lightnessF());
-        cb = h.toRgb(); // соседний оттенок — чтобы у подсветки и градиентов было два цвета
-    }
-    if (s.mediaColor == 1 && m_glowA.isValid())
-    {
-        m.tintA = ca;
-        m.tintB = cb;
-    }
-    else if (Skin::current().kind() != Skin::Bento)
-        m.tintA = m.tintB = ca; // у Bento свой градиент акцента — его и оставляем
+    m.tintA = m.tintB = tint;
     if (!m_panel)
     {
         Skin::current().paintMediaPlayer(p, m);
         return;
     }
     m.panel = true;
+    m.card = m_widgetKind == 2;
     m.positionMs = position();
     m.durationMs = m_durationMs;
     m.canSeek = m_canSeek;
     m.seekFrac = m_seekFrac;
-    m.artBackground = s.mediaArt == 1 && !m_artBlur.isNull();
+    m.artBackground = !m.card && s.mediaArt == 1 && !m_artBlur.isNull();
     m.artOpacity = s.mediaArtOpacity / 100.0;
     m.artBlur = m_artBlur;
     m.wavePhase = m_phase;
     static const bool demo = qEnvironmentVariableIsSet("STARTMENU_DEMO_GLOW");
     if (demo)
     {
+        bool num = false; // STARTMENU_DEMO_GLOW=0.2 — подсветка на заданном уровне (снимки «тихо/громко»)
+        const double lv = qEnvironmentVariable("STARTMENU_DEMO_GLOW").toDouble(&num);
         const_cast<MediaPlayer*>(this)->m_amp = 1.0;
-        const_cast<MediaPlayer*>(this)->m_glow = 0.85;
+        const_cast<MediaPlayer*>(this)->m_glow = num && lv > 0 && lv <= 1 ? lv : 0.85;
         const_cast<MediaPlayer*>(this)->m_phase = 2.0;
     }
     m.waveAmp = s.mediaWave ? m_amp : 0.0;
-    if (s.mediaGlow)
+    if (const qreal k = PlayerSpill::shown(PlayerSpill::Glow); k > 0)
     {
-        m.glow = m_glow;
+        m.glow = Theme::motion() || demo ? m_glow : (m_playing ? 0.45 : 0.0); // «Без анимации»: свет ровный, не в ритм
         m.glowA = ca;
         m.glowB = cb;
+        m.glowK = k;
     }
-    m.panelRadius = s.effect == Settings::Effect::Acrylic ? Skin::glassRadius() : Theme::Radius;
+    m.panelRadius = s.shownEffect() == Settings::Effect::Acrylic ? Skin::glassRadius() : Theme::Radius;
     Skin::current().paintMediaPanel(p, m);
 }
 
@@ -322,31 +487,12 @@ void MediaPlayer::paintEvent(QPaintEvent*)
 
 float MediaPlayer::audioLevel()
 {
-    if (!m_meter)
-    {
-        // Общий уровень звука устройства вывода — по нему «дышит» волна.
-        IMMDeviceEnumerator* en = nullptr;
-        if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))))
-        {
-            IMMDevice* dev = nullptr;
-            if (SUCCEEDED(en->GetDefaultAudioEndpoint(eRender, eConsole, &dev)))
-            {
-                dev->Activate(__uuidof(IAudioMeterInformation), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&m_meter));
-                dev->Release();
-            }
-            en->Release();
-        }
-        if (!m_meter)
-            return 0.5f;
-    }
-    float v = 0;
-    if (FAILED(m_meter->GetPeakValue(&v)))
-    {
-        m_meter->Release(); // устройство сменили (наушники) — переподключимся в следующий раз
-        m_meter = nullptr;
+    // Не пик устройства по умолчанию: он после громкости Windows (на 10 % — почти ноль) и молчит, если плеер
+    // играет на другое устройство. Берём максимум по устройствам и играющим сессиям и нормируем по недавнему максимуму
+    const float v = m_meter.peak();
+    if (v < 0)
         return 0.5f;
-    }
-    return v;
+    return float(m_gain.feed(v, QDateTime::currentMSecsSinceEpoch()));
 }
 
 void MediaPlayer::updateAnimTimer()
@@ -354,19 +500,21 @@ void MediaPlayer::updateAnimTimer()
     if (!m_anim)
         return;
     const Settings& s = Settings::get();
-    const bool want = m_panel && isVisible() && (s.mediaWave || s.mediaGlow) && (m_playing || m_amp > 0.01 || m_glow > 0.01);
+    const bool want = Theme::motion() && m_panel && isVisible() && !m_asleep && (s.mediaWave || s.mediaGlow) && (m_playing || m_amp > 0.01 || m_glow > 0.01);
     if (want && !m_anim->isActive())
         m_anim->start();
     else if (!want && m_anim->isActive())
     {
         m_anim->stop();
         m_amp = 0;
+        if (!Theme::motion())
+            update();
     }
 }
 
 void MediaPlayer::animate()
 {
-    const qreal peak = m_playing ? qMin(1.0, double(audioLevel()) * 1.6) : 0.0;
+    const qreal peak = m_playing ? double(audioLevel()) : 0.0;
     const qreal target = m_playing ? 0.3 + 0.7 * peak : 0.0;
     m_level += (target - m_level) * 0.25;
     m_amp += (m_level - m_amp) * 0.3;
@@ -398,11 +546,9 @@ void MediaPlayer::hideEvent(QHideEvent* e)
         m_tick->stop();
     if (m_anim)
         m_anim->stop();
-    if (m_meter)
-    {
-        m_meter->Release();
-        m_meter = nullptr;
-    }
+    m_meter.reset();
+    resetHover();
+    endTrackFade();
 }
 
 // ---------- мышь ----------
@@ -419,7 +565,10 @@ void MediaPlayer::mouseMoveEvent(QMouseEvent* e)
     const int h = partAt(pos);
     if (h != m_hover)
     {
+        if (h == Skin::MediaSeek || m_hover == Skin::MediaSeek)
+            update(partRect(Skin::MediaSeek).adjusted(-10, -14, 10, 14)); // ручка ползунка под курсором крупнее
         m_hover = h;
+        m_hoverFade.set(m_panel && h == Skin::MediaBody ? HoverFade::None : h); // у большой панели пустое место не светится
         // Подсказка у каждой кнопки: что она сделает
         switch (h)
         {
@@ -430,13 +579,19 @@ void MediaPlayer::mouseMoveEvent(QMouseEvent* e)
         case Skin::MediaCollapse: setToolTip(TXT("Свернуть в строку поиска")); break;
         case Skin::MediaSeek:     setToolTip(TXT("Перемотать")); break;
         default:
-            setToolTip(m_panel ? QString() : (m_artist.isEmpty() ? m_title : m_title + QStringLiteral(" — ") + m_artist) +
-                                                 TXT("\nКлик — открыть большой плеер"));
+            if (m_panel)
+                setToolTip(QString());
+            else
+            {
+                QString tip = m_artist.isEmpty() ? m_title : m_title + QStringLiteral(" — ") + m_artist;
+                if (m_widgetKind == 0)
+                    tip += TXT("\nКлик — открыть большой плеер");
+                setToolTip(tip);
+            }
         }
         const bool clickable = (h > int(Skin::MediaBody) && (h != Skin::MediaSeek || m_canSeek)) ||
-                               (!m_panel && h == Skin::MediaBody);
+                               (!m_panel && m_widgetKind == 0 && h == Skin::MediaBody);
         setCursor(clickable ? Qt::PointingHandCursor : Qt::ArrowCursor);
-        update();
     }
 }
 
@@ -445,6 +600,8 @@ void MediaPlayer::leaveEvent(QEvent*)
     if (m_seekFrac >= 0)
         return;
     m_hover = -1;
+    m_hoverFade.set(HoverFade::None);
+    m_pressFade.set(HoverFade::None);
     update();
 }
 
@@ -452,7 +609,16 @@ void MediaPlayer::mousePressEvent(QMouseEvent* e)
 {
     if (e->button() != Qt::LeftButton)
         return;
-    m_pressed = partAt(e->position().toPoint());
+    const int part = partAt(e->position().toPoint());
+    if (m_widgetKind != 0 && part == Skin::MediaBody)
+    {
+        e->ignore();   // пустое место в виджете — за него виджет можно тянуть
+        return;
+    }
+    m_pressed = part;
+    if (part == Skin::MediaPrev || part == Skin::MediaPlay || part == Skin::MediaNext || part == Skin::MediaClose
+        || part == Skin::MediaCollapse)
+        m_pressFade.set(part);
     if (m_pressed == Skin::MediaSeek && m_canSeek)
         m_seekFrac = seekFracAt(e->position().toPoint());
     update();
@@ -463,6 +629,7 @@ void MediaPlayer::mouseReleaseEvent(QMouseEvent* e)
     const int part = partAt(e->position().toPoint());
     const int pressed = m_pressed;
     m_pressed = -1;
+    m_pressFade.set(HoverFade::None);
     if (m_seekFrac >= 0)
     {
         // Отпустили ползунок — перематываем туда.
@@ -501,14 +668,14 @@ void MediaPlayer::mouseReleaseEvent(QMouseEvent* e)
             command(Media::Command::Pause);
         m_playing = false;
         m_dismissed = true;
-        m_hover = -1;
+        resetHover();
         emit availabilityChanged();
         break;
     case Skin::MediaCollapse:
         setMode(1); // свернуть в строку поиска
         break;
     case Skin::MediaBody:
-        if (!m_panel)
+        if (!m_panel && m_widgetKind == 0)
             setMode(2); // клик по треку в компактном — раскрыть панель
         break;
     default:
@@ -532,8 +699,30 @@ void MediaPlayer::setMode(int mode)
         SetEvent(ev);
         CloseHandle(ev);
     }
-    m_hover = -1;
+    resetHover();
     emit availabilityChanged();
+}
+
+void MediaPlayer::saveLight()
+{
+    Settings& s = Settings::get();
+    const bool glow = s.mediaGlow, spill = s.playerSpill;
+    const int glowLevel = s.mediaGlowLevel, spillLevel = s.playerSpillLevel;
+    {
+        const FileLock lock;
+        s.load(); // остальное могли сменить в окне настроек
+        s.mediaGlow = glow;
+        s.mediaGlowLevel = glowLevel;
+        s.playerSpill = spill;
+        s.playerSpillLevel = spillLevel;
+        s.save();
+    }
+    for (const wchar_t* name : {L"Local\\StartMenu.App.SettingsReload", L"Local\\StartMenu.App.TaskbarReload"})
+        if (HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, name))
+        {
+            SetEvent(ev);
+            CloseHandle(ev);
+        }
 }
 
 void MediaPlayer::contextMenuEvent(QContextMenuEvent* e)
@@ -546,25 +735,60 @@ void MediaPlayer::contextMenuEvent(QContextMenuEvent* e)
         a->setChecked(checked);
         return a;
     };
-    QAction* big = add(TXT("Большой — над меню"), s.mediaPlayer == 2);
-    QAction* compactAct = add(TXT("Компактный — в строке поиска"), s.mediaPlayer == 1);
-    menu.addSeparator();
-    QAction* artThumb = add(TXT("Обложка миниатюрой"), s.mediaArt == 0);
-    QAction* artBg = add(TXT("Обложка на весь фон"), s.mediaArt == 1);
+    // В виджете «Плеер» вид (строка/карточка) зависит от размера виджета, а выключается он в настройках — этих пунктов там нет
+    const bool inWidget = m_widgetKind != 0;
+    const bool bigView = inWidget ? m_widgetKind == 2 : s.mediaPlayer == 2;
+    QAction *big = nullptr, *compactAct = nullptr, *artThumb = nullptr, *artBg = nullptr, *off = nullptr;
+    if (!inWidget)
+    {
+        big = add(TXT("Большой — над меню"), s.mediaPlayer == 2);
+        compactAct = add(TXT("Компактный — в строке поиска"), s.mediaPlayer == 1);
+        menu.addSeparator();
+        artThumb = add(TXT("Обложка миниатюрой"), s.mediaArt == 0);
+        artBg = add(TXT("Обложка на весь фон"), s.mediaArt == 1);
+        artThumb->setEnabled(bigView);
+        artBg->setEnabled(bigView);
+    }
     QAction* wave = add(TXT("Волна на ползунке"), s.mediaWave);
-    QAction* glow = add(TXT("Подсветка в ритм музыки"), s.mediaGlow);
-    glow->setEnabled(s.mediaPlayer == 2);
+    wave->setEnabled(bigView);
     menu.addSeparator();
-    QAction* colorAccent = add(TXT("Цвет — акцент стиля"), s.mediaColor == 0);
-    QAction* colorArt = add(TXT("Цвет — из обложки"), s.mediaColor == 1);
-    artThumb->setEnabled(s.mediaPlayer == 2);
-    artBg->setEnabled(s.mediaPlayer == 2);
-    wave->setEnabled(s.mediaPlayer == 2);
-    menu.addSeparator();
-    QAction* off = menu.addAction(TXT("Не показывать плеер"));
+    QAction* colorArt = add(TXT("Цвет из обложки"), s.mediaColor);
+    // Сила света — ползунками: видно сразу, запись после паузы. Крайнее левое положение выключает
+    const auto percent = [](int v) { return v < 1 ? TXT("Выкл") : QStringLiteral("%1%").arg(v); };
+    const auto slider = [&](const QString& text, bool Settings::*on, int Settings::*level) {
+        PanelMenu::addSliderTo(&menu, TaskbarLook(), text, 0, 100, s.*on ? s.*level : 0, [this, on, level](int v) {
+            Settings& w = Settings::get();
+            w.*on = v > 0;
+            if (v > 0)
+                w.*level = v;
+            updateAnimTimer();
+            update();
+            if (!m_lightSave)
+            {
+                m_lightSave = new QTimer(this);
+                m_lightSave->setSingleShot(true);
+                connect(m_lightSave, &QTimer::timeout, this, &MediaPlayer::saveLight);
+            }
+            m_lightSave->start(250); // пишем, когда ползунок остановился: запись посреди движения даёт рывки
+        }, percent);
+    };
+    if (bigView)
+        slider(TXT("Подсветка плеера"), &Settings::mediaGlow, &Settings::mediaGlowLevel);
+    if (!inWidget)
+        slider(TXT("Отсвет на меню"), &Settings::playerSpill, &Settings::playerSpillLevel);
+    if (!inWidget)
+    {
+        menu.addSeparator();
+        off = menu.addAction(TXT("Не показывать плеер"));
+    }
     emit busyChanged(true);
-    QAction* chosen = menu.exec(e->globalPos());
+    QAction* chosen = PanelMenu::execOrShot(menu, e->globalPos());
     emit busyChanged(false);
+    if (m_lightSave && m_lightSave->isActive()) // иначе load() ниже вернул бы прежнюю силу
+    {
+        m_lightSave->stop();
+        saveLight();
+    }
     if (!chosen)
         return;
     if (chosen == big)
@@ -584,19 +808,16 @@ void MediaPlayer::contextMenuEvent(QContextMenuEvent* e)
             w.mediaArt = 1;
         else if (chosen == wave)
             w.mediaWave = !w.mediaWave;
-        else if (chosen == glow)
-            w.mediaGlow = !w.mediaGlow;
-        else if (chosen == colorAccent)
-            w.mediaColor = 0;
         else if (chosen == colorArt)
-            w.mediaColor = 1;
+            w.mediaColor = !w.mediaColor;
         w.save();
         w.apply();
-        if (HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\StartMenu.App.SettingsReload"))
-        {
-            SetEvent(ev);
-            CloseHandle(ev);
-        }
+        for (const wchar_t* name : {L"Local\\StartMenu.App.SettingsReload", L"Local\\StartMenu.App.TaskbarReload"})
+            if (HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, name))
+            {
+                SetEvent(ev);
+                CloseHandle(ev);
+            }
         updateAnimTimer();
         update();
     }

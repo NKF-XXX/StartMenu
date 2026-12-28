@@ -37,7 +37,7 @@ body:
     id: style
     attributes:
       label: Style / Стиль
-      options: [Classic / Классический, Studio, Bento, Fluent]
+      options: [Classic / Классический, Studio, Bento, Fluent, Glass / Стекло]
   - type: dropdown
     id: ready
     attributes:

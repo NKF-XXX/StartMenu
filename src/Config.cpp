@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QRegularExpression>
 #include <QUrl>
 #include <QHash>
 #include <QSet>
@@ -70,6 +71,19 @@ namespace
             t.isFolder = to["folder"].toBool();
             t.label = to["label"].toInt(-1);
             t.image = to["image"].toString();
+            t.widget = to["widget"].toString();
+            if (t.isWidget() && to["stack"].isArray())
+            {
+                QStringList ids;
+                for (const auto& sv : to["stack"].toArray())
+                    if (const QString id = sv.toString(); !id.isEmpty() && !ids.contains(id))
+                        ids << id;
+                if (!ids.contains(t.widget))
+                    ids.prepend(t.widget);
+                t.setWidgetIds(ids);
+            }
+            if (const QJsonArray ca = to["cells"].toArray(); ca.size() == 2)
+                t.cells = QSize(ca[0].toInt(), ca[1].toInt());
             for (const auto& cv : to["items"].toArray())
                 t.children.append(itemFromJson(cv.toObject()));
             tab.tiles.append(t);
@@ -88,6 +102,13 @@ namespace
                 o["label"] = t.label;
             if (!t.image.isEmpty())
                 o["image"] = t.image;
+            if (t.isWidget())
+            {
+                o["widget"] = t.widget;
+                o["cells"] = QJsonArray{t.cells.width(), t.cells.height()};
+                if (t.isStack())
+                    o["stack"] = QJsonArray::fromStringList(t.stack);
+            }
             if (t.isFolder)
             {
                 o["folder"] = true;
@@ -108,9 +129,11 @@ namespace
         {
             const QJsonObject go = gv.toObject();
             Group g;
+            g.id = go["id"].toString();
             g.clean = go["clean"].toBool();
             g.color = QColor::fromString(go["color"].toString()); // "#AARRGGBB"; нет ключа — цвет по умолчанию
             g.width = go["width"].toInt(Theme::GroupDefaultCells);
+            g.widthBeforeWidget = go["widthBeforeWidget"].toInt(-1);
             g.column = go["column"].toInt();
             g.joinPrev = go["joinPrev"].toBool();
             g.labels = go["labels"].toInt(-1);
@@ -148,10 +171,14 @@ namespace
                 tabs.append(tabToJson(tab));
             QJsonObject go{{"tabs", tabs}, {"activeTab", g.activeTab}, {"clean", g.clean},
                            {"width", g.width}, {"column", g.column}};
+            if (!g.id.isEmpty())
+                go["id"] = g.id;
             if (g.color.isValid())
                 go["color"] = g.color.name(QColor::HexArgb);
             if (g.joinPrev)
                 go["joinPrev"] = true;
+            if (g.widthBeforeWidget >= 0)
+                go["widthBeforeWidget"] = g.widthBeforeWidget;
             if (g.labels >= 0)
                 go["labels"] = g.labels;
             if (g.listMode)
@@ -211,8 +238,10 @@ FileLock::~FileLock()
 #endif
 }
 
-QJsonObject readJsonFile(const QString& path, bool* ok)
+QJsonObject readJsonFile(const QString& path, bool* ok, bool* broken)
 {
+    if (broken)
+        *broken = false;
     if (ok)
         *ok = true;
     const FileLock lock; // не читать, пока другой процесс подменяет файл
@@ -236,6 +265,8 @@ QJsonObject readJsonFile(const QString& path, bool* ok)
     f.close();
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(data, &err);
+    if (broken)
+        *broken = err.error != QJsonParseError::NoError || !doc.isObject();
     if (err.error != QJsonParseError::NoError && !data.trimmed().isEmpty())
     {
         // Файл правили руками и ошиблись — сохраняем как есть, чтобы ничего не пропало.
@@ -246,10 +277,34 @@ QJsonObject readJsonFile(const QString& path, bool* ok)
     return doc.object();
 }
 
+QJsonObject readJsonOrBackup(const QString& path, bool* failed, bool* lost)
+{
+    *failed = false;
+    if (lost)
+        *lost = false;
+    bool ok = true, broken = false;
+    const QJsonObject o = readJsonFile(path, &ok, &broken);
+    if (ok && !broken)
+        return o;
+    bool bakOk = true, bakBroken = false;
+    const QJsonObject bak = readJsonFile(path + QStringLiteral(".bak"), &bakOk, &bakBroken);
+    // Файл занят — без копии сохранять нельзя. Испорчен — его содержимое уже отложено, можно начать заново
+    *failed = !bakOk || (!ok && bak.isEmpty());
+    if (lost)
+        *lost = broken && bak.isEmpty();
+    return bak;
+}
+
 void keepBackup(const QString& path)
 {
     if (!QFile::exists(path))
         return;
+    if (QFile::exists(path + QStringLiteral(".bak")))
+    {
+        QFile f(path);
+        if (f.open(QIODevice::ReadOnly) && !QJsonDocument::fromJson(f.readAll()).isObject())
+            return;
+    }
     QFile::remove(path + QStringLiteral(".bak"));
     QFile::copy(path, path + QStringLiteral(".bak"));
 }
@@ -274,6 +329,25 @@ bool Config::isWebLink(const QString& path)
     return path.startsWith(QStringLiteral("http://"), Qt::CaseInsensitive) || path.startsWith(QStringLiteral("https://"), Qt::CaseInsensitive);
 }
 
+bool Config::looksLikeAddress(const QString& text)
+{
+    const QString s = text.trimmed();
+    static const QRegularExpression space(QStringLiteral("\\s"));
+    if (s.isEmpty() || s.contains(space))
+        return false;
+    static const QRegularExpression scheme(QStringLiteral("^[a-z][a-z0-9+.-]*://(.*)$"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression letter(QStringLiteral("[\\p{L}\\p{N}]"));
+    if (const auto m = scheme.match(s); m.hasMatch())
+        return m.captured(1).contains(letter);
+    // Остался только сам сайт: без пути, имени пользователя и порта
+    static const QRegularExpression tail(QStringLiteral("[/?#].*$")), port(QStringLiteral(":\\d{1,5}$"));
+    const QString host = QString(s).remove(tail).section(QLatin1Char('@'), -1).remove(port);
+    static const QRegularExpression local(QStringLiteral("^(localhost|(\\d{1,3}\\.){3}\\d{1,3}|\\[[0-9a-f:.]+\\])$"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression name(QStringLiteral("^([\\p{L}\\p{M}\\p{N}_-]+\\.)+\\p{L}[\\p{L}\\p{M}\\p{N}-]*\\.?$"));
+    return local.match(host).hasMatch() || name.match(host).hasMatch();
+}
+
 Item Config::itemFromUrl(const QString& url)
 {
     QString u = url.trimmed();
@@ -285,7 +359,8 @@ Item Config::itemFromUrl(const QString& url)
         host = host.mid(4);
     // «youtube.com» → «Youtube», «music.yandex.ru» → «Music.yandex»
     QString name = host.section(QLatin1Char('.'), 0, -2);
-    if (name.isEmpty())
+    static const QRegularExpression ip(QStringLiteral("^[0-9.]+$|:"));
+    if (name.isEmpty() || host.contains(ip))   // у IP-адреса нечего отрезать
         name = host;
     // Известные сайты — так, как они пишут себя сами
     static const QHash<QString, QString> brands{
@@ -300,7 +375,22 @@ Item Config::itemFromUrl(const QString& url)
         name = *it;
     else if (!name.isEmpty())
         name[0] = name[0].toUpper();
+    if (name.isEmpty())
+        name = url.trimmed();   // названия не вышло — подписываем адресом
     return {name, u, {}};
+}
+
+QString Config::displayName(const QString& name)
+{
+    QString s = name.trimmed();
+    for (const QString& tail : {QStringLiteral(" — ярлык"), QStringLiteral(" - ярлык"), QStringLiteral(" — Shortcut"),
+                                QStringLiteral(" - Shortcut"), QStringLiteral(" - Ярлык")})
+        if (s.endsWith(tail, Qt::CaseInsensitive))
+            s.chop(tail.size());
+    for (const QString& ext : {QStringLiteral(".exe"), QStringLiteral(".lnk"), QStringLiteral(".url")})
+        if (s.size() > ext.size() && s.endsWith(ext, Qt::CaseInsensitive))
+            s.chop(ext.size());
+    return s.isEmpty() ? name : s;
 }
 
 Item Config::itemFromPath(const QString& path)
@@ -315,25 +405,22 @@ Item Config::itemFromPath(const QString& path)
 
 void Config::setActiveLayout(int i)
 {
-    m_active = std::clamp(i, 0, int(m_layouts.size()) - 1);
+    const int next = std::clamp(i, 0, int(m_layouts.size()) - 1);
+    if (next != m_active)
+        m_previous = m_active;
+    m_active = next;
 }
 
 void Config::load()
 {
     m_layouts.clear();
     m_active = 0;
+    m_previous = -1;
     m_sidebar.clear();
 
-    bool ok = true;
-    QJsonObject root = readJsonFile(filePath(), &ok);
-    m_loadFailed = false;
-    if (!ok)
-    {
-        // Основной файл не открылся — берём запасную копию; если и она не читается, ничего не сохраняем
-        bool bakOk = true;
-        root = readJsonFile(filePath() + QStringLiteral(".bak"), &bakOk);
-        m_loadFailed = !bakOk || root.isEmpty();
-    }
+    // Файл не открылся или испорчен — берём запасную копию
+    bool lost = false;
+    const QJsonObject root = readJsonOrBackup(filePath(), &m_loadFailed, &lost);
 
     if (root.contains("layouts"))
     {
@@ -355,7 +442,7 @@ void Config::load()
         Group g;
         g.title() = TXT("Закреплённые");
         for (const auto& v : root["items"].toArray())
-            g.tiles().append({itemFromJson(v.toObject()), TileSize::Medium, false, {}});
+            g.tiles().append({itemFromJson(v.toObject()), TileSize::Medium, false});
         m_layouts.append({TXT("Основное"), {}});
         if (!g.tiles().isEmpty())
             m_layouts.last().groups.append(g);
@@ -388,7 +475,38 @@ void Config::load()
     else
         m_sidebar = defaultSidebar();
 
+    // Единые виджеты: «Лимиты ChatGPT» (codexlimits) влились в «Лимиты ИИ» (claudelimits). Плитка переименовывается,
+    // а если плитка claudelimits уже есть — лишняя убирается. Копию items.json до этой правки делает первая запись (save).
+    m_widgetsUnified = false;
+    if (findWidget(QStringLiteral("codexlimits")).valid())
+    {
+        m_widgetsUnified = !m_loadFailed;
+        if (findWidget(QStringLiteral("claudelimits")).valid())
+            while (removeWidgetTile(QStringLiteral("codexlimits")))
+                ;
+        else
+        {
+            const WidgetSpot sp = findWidget(QStringLiteral("codexlimits"));
+            m_layouts[sp.layout].groups[sp.group].tabs[sp.tab].tiles[sp.tile].widget = QStringLiteral("claudelimits");
+            while (removeWidgetTile(QStringLiteral("codexlimits")))
+                ;
+        }
+    }
+
     normalize();
+
+    // «Файл повреждён» должно пережить перезапуски и чужие сохранения: пометка рядом, пока плиток нет
+    const QString mark = filePath() + QStringLiteral(".damaged");
+    bool empty = true;
+    for (const Layout& l : std::as_const(m_layouts))
+        for (const Group& g : l.groups)
+            for (const Tab& t : g.tabs)
+                empty = empty && t.tiles.isEmpty();
+    if (!empty)
+        QFile::remove(mark);
+    else if (lost)
+        QFile(mark).open(QIODevice::WriteOnly);
+    m_damaged = empty && QFile::exists(mark);
 }
 
 void Config::save() const
@@ -404,6 +522,14 @@ void Config::save() const
         return; // загрузили пустоту из-за занятого файла — не затираем настоящие плитки
     // QSaveFile пишет во временный файл и подменяет — при сбое старый items.json не испортится.
     const FileLock lock;
+    if (m_widgetsUnified)
+    {
+        // Первая запись после объединения виджетов (плитка «Лимиты ChatGPT» -> «Лимиты ИИ»): копия прежнего файла рядом, один раз
+        const QString backup = QFileInfo(filePath()).absolutePath() + QStringLiteral("/items.before-widgets.json");
+        if (!QFile::exists(backup))
+            QFile::copy(filePath(), backup);
+        m_widgetsUnified = false;
+    }
     keepBackup(filePath());
     if (m_fileOverride.isEmpty())
         Backups::daily(filePath()); // раз в день — копия в backups (последние 7)
@@ -418,29 +544,244 @@ void Config::save() const
     }
 }
 
-void Config::resetLabelOverrides()
+namespace
 {
-    for (Layout& l : m_layouts)
-        for (Group& g : l.groups)
+    QString tileKey(const Tile& t)
+    {
+        return t.item.path + QLatin1Char('|') + t.item.args + QLatin1Char('|') + t.item.name + QLatin1Char('|') + t.widget;
+    }
+
+    QString groupKey(const Group& g)
+    {
+        if (!g.id.isEmpty())
+            return g.id;
+        const Tab& t = g.tabs.first();
+        return t.title + QLatin1Char('|') + (t.tiles.isEmpty() ? QString() : tileKey(t.tiles.first()));
+    }
+}
+
+QByteArray Config::stamp(QList<Group> groups)
+{
+    for (Group& g : groups)
+    {
+        g.activeTab = 0;
+        for (Tab& tab : g.tabs)
+            for (Tile& t : tab.tiles)
+                if (t.isStack())
+                    t.widget = t.stack.first();
+    }
+    return QJsonDocument(groupsToJson(groups)).toJson(QJsonDocument::Compact);
+}
+
+QByteArray Config::stamp() const
+{
+    QByteArray all;
+    for (const Layout& l : m_layouts)
+        all += l.name.toUtf8() + '\n' + stamp(l.groups) + '\n';
+    return all;
+}
+
+QList<LabelOverride> Config::resetLabelOverrides()
+{
+    QList<LabelOverride> was;
+    for (int l = 0; l < m_layouts.size(); ++l)
+        for (int i = 0; i < m_layouts[l].groups.size(); ++i)
         {
+            Group& g = m_layouts[l].groups[i];
+            if (g.labels >= 0)
+                was.append({l, i, -1, -1, groupKey(g), g.labels});
             g.labels = -1;
+            for (int b = 0; b < g.tabs.size(); ++b)
+                for (int n = 0; n < g.tabs[b].tiles.size(); ++n)
+                {
+                    Tile& t = g.tabs[b].tiles[n];
+                    if (t.label >= 0)
+                        was.append({l, i, b, n, tileKey(t), t.label});
+                    t.label = -1;
+                }
+        }
+    return was;
+}
+
+void Config::restoreLabelOverrides(const QList<LabelOverride>& list)
+{
+    for (const LabelOverride& o : list)
+    {
+        if (o.layout < 0 || o.layout >= m_layouts.size())
+            continue;
+        QList<Group>& groups = m_layouts[o.layout].groups;
+        const bool inPlace = o.group >= 0 && o.group < groups.size();
+        if (o.tile < 0)
+        {
+            Group* found = inPlace && groupKey(groups[o.group]) == o.key ? &groups[o.group] : nullptr;
+            for (Group& g : groups)
+                if (!found && groupKey(g) == o.key)
+                    found = &g;
+            if (found)
+                found->labels = o.value;
+            continue;
+        }
+        Tile* found = nullptr;
+        if (inPlace && o.tab < groups[o.group].tabs.size())
+        {
+            QList<Tile>& tiles = groups[o.group].tabs[o.tab].tiles;
+            if (o.tile < tiles.size() && tileKey(tiles[o.tile]) == o.key)
+                found = &tiles[o.tile];
+        }
+        for (Group& g : groups)
             for (Tab& tab : g.tabs)
                 for (Tile& t : tab.tiles)
-                    t.label = -1;
+                    if (!found && tileKey(t) == o.key)
+                        found = &t;
+        if (found)
+            found->label = o.value;
+    }
+}
+
+void Tile::setWidgetIds(const QStringList& ids)
+{
+    if (!ids.contains(widget))
+        widget = ids.value(0);
+    stack = ids.size() > 1 ? ids : QStringList{};
+}
+
+namespace
+{
+    // Виджеты, которые уже встретились, из плитки убираем. false — в ней ничего не осталось
+    bool keepUnseen(Tile& t, QSet<QString>& seen)
+    {
+        QStringList left;
+        for (const QString& id : t.widgetIds())
+            if (!seen.contains(id))
+            {
+                seen.insert(id);
+                left << id;
+            }
+        if (left.isEmpty())
+            return false;
+        t.setWidgetIds(left);
+        return true;
+    }
+}
+
+WidgetSpot Config::findWidget(const QString& id) const
+{
+    if (id.isEmpty())
+        return {};
+    for (int l = 0; l < m_layouts.size(); ++l)
+        for (int g = 0; g < m_layouts[l].groups.size(); ++g)
+        {
+            const Group& grp = m_layouts[l].groups[g];
+            for (int tb = 0; tb < grp.tabs.size(); ++tb)
+                for (int t = 0; t < grp.tabs[tb].tiles.size(); ++t)
+                    if (grp.tabs[tb].tiles[t].widget == id || grp.tabs[tb].tiles[t].stack.contains(id))
+                        return {l, g, tb, t};
         }
+    return {};
+}
+
+bool Config::removeWidgetTile(const QString& id)
+{
+    const WidgetSpot s = findWidget(id);
+    if (!s.valid())
+        return false;
+    Group& g = m_layouts[s.layout].groups[s.group];
+    if (Tile& t = g.tabs[s.tab].tiles[s.tile]; t.isStack())
+    {
+        // Из стопки уходит один: на его месте — следующий
+        QStringList ids = t.stack;
+        const int at = int(ids.indexOf(id));
+        ids.removeAt(at);
+        if (t.widget == id)
+            t.widget = ids[at % ids.size()];
+        t.setWidgetIds(ids);
+        return true;
+    }
+    g.tabs[s.tab].tiles.removeAt(s.tile);
+    if (g.widthBeforeWidget >= 0)
+    {
+        g.width = g.widthBeforeWidget;   // виджет растягивал группу — возвращаем её прежнюю ширину
+        g.widthBeforeWidget = -1;
+    }
+    if (g.loose && g.tiles().isEmpty())
+        m_layouts[s.layout].groups.removeAt(s.group); // опустевший блок свободных ярлыков исчезает
+    return true;
+}
+
+void Config::insertWidgetDefault(const QString& id, QSize cells)
+{
+    removeWidgetTile(id);
+    Tile t;
+    t.widget = id;
+    t.cells = QSize(std::clamp(cells.width(), 2, 16), std::clamp(cells.height(), 2, 8));
+    t.size = TileSize::Large;
+
+    QList<Group>& gs = m_layouts[m_active].groups;
+    int lastCol = 0;
+    for (const Group& g : gs)
+        lastCol = qMax(lastCol, g.column);
+    // Виджет всегда отдельным блоком — новым столбцом справа от всех
+    Group g;
+    g.loose = true;
+    g.clean = true;
+    g.width = 0;
+    g.alignV = 0;
+    g.column = gs.isEmpty() ? 0 : lastCol + 1;
+    g.tiles().append(t);
+    gs.append(g);
 }
 
 void Config::normalize()
 {
+    // Один id виджета — одна плитка на всё: остаётся первая, остальные удаляются
+    QSet<QString> seen;
+    for (Layout& l : m_layouts)
+        for (Group& g : l.groups)
+            for (Tab& tab : g.tabs)
+                for (int i = 0; i < tab.tiles.size(); ++i)
+                {
+                    if (!tab.tiles[i].isWidget())
+                        continue;
+                    if (!keepUnseen(tab.tiles[i], seen))
+                        tab.tiles.removeAt(i--);
+                }
     for (Layout& l : m_layouts)
         normalizeGroups(l.groups);
+    // Копия группы получила тот же id — он остаётся у первой
+    QSet<QString> ids;
+    for (Layout& l : m_layouts)
+        for (Group& g : l.groups)
+        {
+            if (g.id.isEmpty())
+                continue;
+            if (ids.contains(g.id))
+                g.id.clear();
+            ids.insert(g.id);
+        }
 }
 
 void Config::normalizeGroups(QList<Group>& groups)
 {
     QList<int> used;
+    QSet<QString> seenWidgets;
     for (Group& g : groups)
     {
+        for (Tab& tab : g.tabs)
+            for (int i = 0; i < tab.tiles.size(); ++i)
+            {
+                Tile& t = tab.tiles[i];
+                if (!t.isWidget())
+                    continue;
+                if (!keepUnseen(t, seenWidgets))
+                {
+                    tab.tiles.removeAt(i--);
+                    continue;
+                }
+                t.isFolder = false;
+                t.children.clear();
+                t.cells = QSize(std::clamp(t.cells.width(), 2, 16), std::clamp(t.cells.height(), 2, 8));
+                g.listMode = false;
+            }
         if (!(g.loose && g.width == 0)) // у блока свободных ярлыков 0 — «по размеру ярлыков»
             g.width = std::clamp(g.width, Theme::GroupMinCells, Theme::GroupMaxCells);
         g.column = qMax(0, g.column);

@@ -1,11 +1,13 @@
 #include "Lang.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStringList>
+#include <QTranslator>
 
 namespace
 {
@@ -39,6 +41,42 @@ namespace
         }
         return map;
     }
+
+    // Стандартные кнопки системных окон Qt («&Yes», «Cancel»…) — на языке интерфейса. Свои строки идут через TXT.
+    class StdTranslator : public QTranslator
+    {
+    public:
+        using QTranslator::QTranslator;
+        QString translate(const char* context, const char* source, const char*, int) const override
+        {
+            const QByteArray c(context);
+            if (c == "QLineEdit" || c == "QWidgetTextControl")   // меню правки в полях ввода
+            {
+                QByteArray k(source);
+                k.replace("&", "");
+                if (k == "Undo") return TXT("Отменить");
+                if (k == "Redo") return TXT("Повторить");
+                if (k == "Cut") return TXT("Вырезать");
+                if (k == "Copy") return TXT("Копировать");
+                if (k == "Paste") return TXT("Вставить");
+                if (k == "Delete") return TXT("Удалить");
+                if (k == "Select All") return TXT("Выделить всё");
+                return {};
+            }
+            if (c != "QPlatformTheme" && c != "QDialogButtonBox" && c != "QColorDialog")
+                return {};
+            QByteArray s(source);
+            s.replace("&", "");
+            if (s == "Yes") return TXT("Да");
+            if (s == "No") return TXT("Нет");
+            if (s == "OK") return TXT("ОК");
+            if (s == "Cancel") return TXT("Отмена");
+            if (s == "Close") return TXT("Закрыть");
+            if (s == "Pick Screen Color") return TXT("Взять цвет с экрана");
+            if (s == "Add to Custom Colors") return TXT("Добавить в свои цвета");
+            return {};
+        }
+    };
 }
 
 namespace Lang
@@ -81,6 +119,12 @@ QString resolve(const QString& setting)
 void load(const QString& setting)
 {
     g_code = resolve(setting);
+    // Переводчик один на процесс: при смене языка читает уже новые строки
+    if (static bool installed = false; !installed && QCoreApplication::instance())
+    {
+        installed = true;
+        QCoreApplication::installTranslator(new StdTranslator(QCoreApplication::instance()));
+    }
     g_map.clear();
     g_fallback.clear();
     if (g_code == QStringLiteral("ru"))

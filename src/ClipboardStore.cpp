@@ -33,6 +33,8 @@ namespace
     QString seenPath() { return dir() + QStringLiteral("/seen.txt"); }
 
     // Менеджеры паролей и некоторые программы просят не сохранять их копирование в истории.
+    bool openClipboardRetry();
+
     bool excludedByOwner()
     {
         static const UINT exclude = RegisterClipboardFormatW(L"ExcludeClipboardContentFromMonitorProcessing");
@@ -42,8 +44,8 @@ namespace
             return true;
         if (IsClipboardFormatAvailable(canHistory))
         {
-            bool deny = false;
-            if (OpenClipboard(nullptr))
+            bool deny = true; // метку не прочитать — считаем, что запоминать нельзя
+            if (openClipboardRetry())
             {
                 if (HANDLE h = GetClipboardData(canHistory))
                     if (auto* v = static_cast<DWORD*>(GlobalLock(h)))
@@ -446,6 +448,19 @@ void markSeen()
     QFile f(seenPath());
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate))
         f.write(QByteArray::number(QDateTime::currentMSecsSinceEpoch()));
+}
+
+QString filesTitle(const Entry& e)
+{
+    QStringList names;
+    for (const QString& f : e.files)
+        names << QFileInfo(f).fileName();
+    const QString all = names.join(QStringLiteral(", "));
+    const int n = int(names.size());
+    if (n <= 1)
+        return all;
+    const int k = Lang::pluralIndex(n);
+    return (k == 0 ? TXT("%1 файл: %2") : k == 1 ? TXT("%1 файла: %2") : TXT("%1 файлов: %2")).arg(n).arg(all);
 }
 
 QString describeAge(qint64 time)

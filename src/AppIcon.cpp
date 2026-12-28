@@ -1,4 +1,5 @@
 #include "AppIcon.h"
+#include "Theme.h"
 
 #include <QBuffer>
 #include <QFile>
@@ -15,33 +16,19 @@ QImage render(int px)
     img.fill(Qt::transparent);
     QPainter p(&img);
     p.setRenderHint(QPainter::Antialiasing);
-    const qreal s = px;
 
-    // Подложка: тёмная, со скруглением и тонкой светлой кромкой
-    const QRectF plate(s * 0.03, s * 0.03, s * 0.94, s * 0.94);
-    QLinearGradient bg(plate.topLeft(), plate.bottomRight());
-    bg.setColorAt(0, QColor(0x2A, 0x2D, 0x38));
-    bg.setColorAt(1, QColor(0x14, 0x15, 0x1B));
-    p.setPen(QPen(QColor(255, 255, 255, px <= 20 ? 0 : 30), qMax(1.0, s / 64)));
-    p.setBrush(bg);
-    p.drawRoundedRect(plate, s * 0.22, s * 0.22);
-
-    // Четыре плитки 2×2: акцентный градиент, правая нижняя — «активная», светлее
-    const qreal area = s * (px <= 20 ? 0.66 : 0.56);
-    const qreal gap = area * 0.12;
-    const qreal cell = (area - gap) / 2;
-    const qreal x0 = (s - area) / 2, y0 = (s - area) / 2;
-    const QColor c1(0x4C, 0x8D, 0xFF), c2(0x8A, 0x6B, 0xFF);
+    // Тот же логотип, что на кнопке «Пуск» нашей панели: четыре голубых квадрата без подложки
+    const int gap = qMax(1, qRound(px * 0.075));
+    const int cell = (px - 2 * qMax(1, qRound(px * 0.06)) - gap) / 2;   // целые пиксели: на 16–24 края остаются резкими
+    const int box = 2 * cell + gap, at = (px - box) / 2;
+    QLinearGradient g(at, at, at + box, at + box);
+    g.setColorAt(0, QColor(0x6F, 0xD0, 0xFF));
+    g.setColorAt(1, QColor(0x1B, 0x7B, 0xE6));
+    p.setPen(Qt::NoPen);
+    p.setBrush(g);
+    const qreal round = px * 0.053;
     for (int i = 0; i < 4; ++i)
-    {
-        const QRectF r(x0 + (i % 2) * (cell + gap), y0 + (i / 2) * (cell + gap), cell, cell);
-        QLinearGradient g(r.topLeft(), r.bottomRight());
-        g.setColorAt(0, i == 3 ? c1.lighter(125) : c1);
-        g.setColorAt(1, i == 3 ? c2.lighter(125) : c2);
-        p.setPen(Qt::NoPen);
-        p.setBrush(g);
-        p.drawRoundedRect(r, cell * 0.24, cell * 0.24);
-    }
+        p.drawRoundedRect(QRectF(at + (i % 2) * (cell + gap), at + (i / 2) * (cell + gap), cell, cell), round, round);
     return img;
 }
 
@@ -64,7 +51,7 @@ QIcon iconWithDot()
         const qreal d = s * 0.38; // диаметр точки
         const QRectF dot(s - d - s * 0.02, s * 0.02, d, d);
         p.setPen(QPen(QColor(20, 20, 22), qMax(1.0, s * 0.05)));
-        p.setBrush(QColor(0x4C, 0x8D, 0xFF));
+        p.setBrush(Theme::SignalDark.color()); // логотип голубой — точка сигнальная, иначе сольётся
         p.drawEllipse(dot);
         ic.addPixmap(QPixmap::fromImage(img));
     }

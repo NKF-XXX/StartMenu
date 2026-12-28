@@ -48,5 +48,6 @@ namespace ClipboardStore
     bool hasUnseen();
     void markSeen();
 
+    QString filesTitle(const Entry& e);   // «имя.png» или «3 файла: …»
     QString describeAge(qint64 time); // «сейчас», «5 мин», «2 ч», «вчера», «12.11»
 }

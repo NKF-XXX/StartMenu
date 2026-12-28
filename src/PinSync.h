@@ -27,4 +27,7 @@ namespace PinSync
     // Пункт «Закрепить в StartMenu» в контекстном меню Проводника (HKCU, без прав администратора).
     bool explorerVerbInstalled();
     void setExplorerVerb(bool on);
+    // «Работа с файлом»: сжать, сменить формат, упаковать (--file-work)
+    bool fileVerbInstalled();
+    void setFileVerb(bool on);
 }

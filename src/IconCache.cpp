@@ -1,4 +1,6 @@
 #include "IconCache.h"
+#include "OwnIcons.h"
+#include "PlayBox.h"
 #include "Skin.h"
 #include "Config.h"
 #include "Demo.h"
@@ -22,12 +24,19 @@
 #include <QPainter>
 #include <QStandardPaths>
 #include <algorithm>
+#include <cmath>
 
 IconCache::IconCache(QObject* parent)
     : QObject(parent)
 {
     m_timer.setInterval(0);
     connect(&m_timer, &QTimer::timeout, this, &IconCache::work);
+}
+
+QString IconCache::sourceOf(const Item& item)
+{
+    const QString own = OwnIcons::fileFor(item);
+    return !own.isEmpty() ? own : item.icon.isEmpty() ? item.path : item.icon;
 }
 
 int IconCache::sourceSizeFor(int px)
@@ -69,11 +78,32 @@ QPixmap IconCache::fromSource(const QString& source, int px, qreal dpr)
 QPixmap IconCache::get(const Item& item, int logicalSize, qreal dpr)
 {
     const int px = qMax(1, qRound(logicalSize * dpr)); // точный размер — рисуется 1:1, без масштабирования
-    const QString& source = item.icon.isEmpty() ? item.path : item.icon;
+    const QString source = sourceOf(item);
     const QString key = source + QLatin1Char('|') + QString::number(px);
     const auto it = m_done.constFind(key);
     if (it != m_done.constEnd())
+    {
+        m_last.insert(source, *it);
         return *it;
+    }
+    // Окно тянут мышью: размер меняется каждый кадр. Пересчитывать все иконки на каждом кадре — рывки,
+    // поэтому берём уже готовую и просто рисуем её в нужном размере (точная будет после отпускания).
+    if (!s_persistExact)
+        if (const auto last = m_last.constFind(source); last != m_last.constEnd() && !last->isNull())
+        {
+            QPixmap pm = *last;
+            pm.setDevicePixelRatio(qreal(pm.width()) / qMax(1, logicalSize));
+            return pm;
+        }
+
+    // Свой значок — готовая картинка: ни очереди, ни Windows
+    if (OwnIcons::isOwn(source))
+    {
+        if (!m_sources.contains(source))
+            m_sources.insert(source, QImage(source));
+        if (!m_sources.value(source).isNull())
+            return fromSource(source, px, dpr);
+    }
 
     // Демо-режим для снимков: значки-заглушки, ни диска, ни Windows
     if (const QImage demo = Demo::icon(source, px); !demo.isNull())
@@ -85,9 +115,9 @@ QPixmap IconCache::get(const Item& item, int logicalSize, qreal dpr)
     }
 
     // Служебные строки поиска (калькулятор) — своя иконка, Windows не спрашиваем.
-    if (source.startsWith(QStringLiteral("calc:")) || source.isEmpty())
+    if (source.startsWith(QStringLiteral("calc:")) || source.startsWith(QStringLiteral("timer:")) || source.startsWith(QStringLiteral("cmd:")) || source.isEmpty())
     {
-        QPixmap pm = letterIcon(source.isEmpty() ? item.name : QStringLiteral("="), px);
+        QPixmap pm = letterIcon(source.isEmpty() ? item.name : source.startsWith(QLatin1Char('t')) ? QStringLiteral("T") : QStringLiteral("="), px);
         pm.setDevicePixelRatio(dpr);
         m_done.insert(key, pm);
         return pm;
@@ -144,6 +174,151 @@ QPixmap IconCache::get(const Item& item, int logicalSize, qreal dpr)
     return {};
 }
 
+QRect IconCache::inkBounds(const QImage& src, int minAlpha, qreal* density)
+{
+    if (density)
+        *density = 0;
+    if (src.isNull())
+        return {};
+    const QImage img = src.format() == QImage::Format_ARGB32 || src.format() == QImage::Format_ARGB32_Premultiplied
+                           ? src : src.convertToFormat(QImage::Format_ARGB32);
+    int x0 = img.width(), y0 = img.height(), x1 = -1, y1 = -1;
+    for (int y = 0; y < img.height(); ++y)
+    {
+        const auto* line = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+        for (int x = 0; x < img.width(); ++x)
+            if (qAlpha(line[x]) >= minAlpha)
+            {
+                x0 = qMin(x0, x); y0 = qMin(y0, y); x1 = qMax(x1, x); y1 = qMax(y1, y);
+            }
+    }
+    if (x1 < 0)
+        return {};
+    const QRect box(QPoint(x0, y0), QPoint(x1, y1));
+    if (density)
+    {
+        qint64 sum = 0;
+        for (int y = y0; y <= y1; ++y)
+        {
+            const auto* line = reinterpret_cast<const QRgb*>(img.constScanLine(y));
+            for (int x = x0; x <= x1; ++x)
+                sum += qAlpha(line[x]);
+        }
+        *density = qreal(sum) / (255.0 * box.width() * box.height());
+    }
+    return box;
+}
+
+QRectF IconCache::fitRect(const QSize& ink, qreal density, int cell)
+{
+    if (ink.isEmpty() || cell <= 0)
+        return QRectF(0, 0, cell, cell);
+    // Круг занимает ≈ 78 % своей рамки, квадрат — почти всю: при равной площади круг получается крупнее.
+    const qreal d = std::clamp(density, 0.6, 1.0);
+    const qreal target = qPow(0.9 * cell, 2);
+    qreal k = qSqrt(target / (d * ink.width() * ink.height()));
+    const qreal longSide = qMax(ink.width(), ink.height()) * k;
+    if (longSide > cell)
+        k *= cell / longSide;
+    const qreal w = ink.width() * k, h = ink.height() * k;
+    return QRectF((cell - w) / 2, (cell - h) / 2, w, h);
+}
+
+QPixmap IconCache::getFitted(const Item& item, int logicalSize, qreal dpr)
+{
+    const QPixmap plain = get(item, logicalSize, dpr);
+    if (plain.isNull() || logicalSize < 20)
+        return plain;
+    const int px = qMax(1, qRound(logicalSize * dpr));
+    const QString source = sourceOf(item);
+    const QString key = source + QLatin1Char('|') + QString::number(px);
+    if (const auto f = m_fitted.constFind(key); f != m_fitted.constEnd())
+        return *f;
+    // Считаем только от готового точного размера (не от временной картинки, пока значок грузится) и не в момент растягивания окна
+    if (!s_persistExact || !m_done.contains(key) || plain.width() != px || plain.height() != px)
+        return plain;
+    const auto src = m_sources.constFind(source);
+    QImage base = (src != m_sources.constEnd() && src->width() >= px) ? *src : plain.toImage();
+    base.setDevicePixelRatio(1);   // дальше считаем в пикселях: с масштабом экрана 150 % значок уменьшался и съезжал в угол
+    qreal density = 0;
+    const QRect ink = inkBounds(base, 48, &density);
+    QPixmap out = plain;
+    if (!ink.isEmpty())
+    {
+        const QRectF to = fitRect(ink.size(), density, px);
+        // Рамка уже почти по краям и размер тот же — ничего не меняем (без лишнего пересэмплирования)
+        if (qAbs(to.width() - plain.width()) > 0.5 || qAbs(to.height() - plain.height()) > 0.5 || ink.size() != base.size())
+        {
+            QImage cropped = base.copy(ink).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+            const QSize want(qMax(1, qRound(to.width())), qMax(1, qRound(to.height())));
+            while (cropped.width() >= want.width() * 2 && cropped.height() >= want.height() * 2)
+                cropped = cropped.scaled(cropped.width() / 2, cropped.height() / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            cropped = cropped.scaled(want, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            QImage canvas(px, px, QImage::Format_ARGB32_Premultiplied);
+            canvas.fill(Qt::transparent);
+            QPainter p(&canvas);
+            p.drawImage(QPoint(qRound((px - want.width()) / 2.0), qRound((px - want.height()) / 2.0)), cropped);
+            p.end();
+            out = QPixmap::fromImage(canvas);
+            out.setDevicePixelRatio(dpr);
+        }
+    }
+    m_fitted.insert(key, out);
+    return out;
+}
+
+QPixmap IconCache::getGrown(const Item& item, int logicalSize, int grownSize, qreal dpr)
+{
+    const int px = qMax(1, qRound(logicalSize * dpr)), big = qMax(1, qRound(grownSize * dpr));
+    const QString source = sourceOf(item);
+    const QString base = source + QLatin1Char('|') + QString::number(px);
+    if (!s_persistExact || !m_done.contains(base)) // окно тянут или значок ещё грузится
+        return {};
+    const QString key = base + QLatin1Char('>') + QString::number(big);
+    if (const auto it = m_grown.constFind(key); it != m_grown.constEnd())
+        return *it;
+    QImage src = m_sources.value(source);
+    if (src.isNull() && OwnIcons::isOwn(source))
+        src.load(source);
+    for (int need : {sourceSizeFor(big), sourceSizeFor(px)}) // готовый размер брали с диска — исходник рядом
+        if (src.width() < big)
+            if (QImage disk; disk.load(diskFile(source, need), "PNG") && disk.width() > src.width())
+                src = disk;
+    QPixmap out;
+    if (src.width() >= big)
+    {
+        src.setDevicePixelRatio(1);
+        QImage img;
+        if (logicalSize < 20) // мелкие рисуются без подгонки, см. getFitted
+            img = downscale(src, big);
+        else
+        {
+            qreal density = 0;
+            const QRect ink = inkBounds(src, 48, &density);
+            if (!ink.isEmpty())
+            {
+                const QSizeF to = fitRect(ink.size(), density, big).size();
+                const QSize want(qMax(1, qRound(to.width())), qMax(1, qRound(to.height())));
+                QImage cropped = src.copy(ink).convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                while (cropped.width() >= want.width() * 2 && cropped.height() >= want.height() * 2)
+                    cropped = cropped.scaled(cropped.width() / 2, cropped.height() / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                cropped = cropped.scaled(want, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                img = QImage(big, big, QImage::Format_ARGB32_Premultiplied);
+                img.fill(Qt::transparent);
+                QPainter p(&img);
+                p.drawImage(QPoint(qRound((big - want.width()) / 2.0), qRound((big - want.height()) / 2.0)), cropped);
+            }
+        }
+        if (!img.isNull())
+        {
+            out = QPixmap::fromImage(img);
+            out.setDevicePixelRatio(dpr);
+        }
+    }
+    m_grown.insert(key, out);
+    return out;
+}
+
 void IconCache::work()
 {
     QElapsedTimer t;
@@ -169,6 +344,10 @@ void IconCache::work()
             const QString prefix = job.source + QLatin1Char('|');
             for (auto i = m_done.begin(); i != m_done.end();)
                 i = i.key().startsWith(prefix) ? m_done.erase(i) : std::next(i);
+            for (auto i = m_fitted.begin(); i != m_fitted.end();)
+                i = i.key().startsWith(prefix) ? m_fitted.erase(i) : std::next(i);
+            for (auto i = m_grown.begin(); i != m_grown.end();)
+                i = i.key().startsWith(prefix) ? m_grown.erase(i) : std::next(i);
             continue;
         }
         QImage img;
@@ -191,6 +370,10 @@ void IconCache::work()
         const QString prefix = job.source + QLatin1Char('|');
         for (auto i = m_done.begin(); i != m_done.end();)
             i = i.key().startsWith(prefix) ? m_done.erase(i) : std::next(i);
+        for (auto i = m_fitted.begin(); i != m_fitted.end();)
+            i = i.key().startsWith(prefix) ? m_fitted.erase(i) : std::next(i);
+        for (auto i = m_grown.begin(); i != m_grown.end();)
+            i = i.key().startsWith(prefix) ? m_grown.erase(i) : std::next(i);
     }
     if (m_jobs.isEmpty())
         m_timer.stop();
@@ -199,7 +382,7 @@ void IconCache::work()
 
 QImage IconCache::anyImage(const Item& item)
 {
-    const QString& source = item.icon.isEmpty() ? item.path : item.icon;
+    const QString source = sourceOf(item);
     if (const auto src = m_sources.constFind(source); src != m_sources.constEnd())
         return *src;
     get(item, 48, 1.0); // загрузит иконку (из кэша на диске — сразу)
@@ -213,7 +396,7 @@ QImage IconCache::anyImage(const Item& item)
 
 IconCache::Backdrop IconCache::backdrop(const Item& item)
 {
-    const QString& source = item.icon.isEmpty() ? item.path : item.icon;
+    const QString source = sourceOf(item);
     const auto it = m_backdrops.constFind(source);
     if (it != m_backdrops.constEnd())
         return *it;
@@ -222,6 +405,84 @@ IconCache::Backdrop IconCache::backdrop(const Item& item)
         return {};
     const Backdrop b = makeBackdrop(base);
     m_backdrops.insert(source, b);
+    return b;
+}
+
+QColor IconCache::normalizePlate(const QColor& tone, bool light, bool wide)
+{
+    float h = tone.hslHueF(), s = tone.hslSaturationF();
+    if (isNeutralTone(tone))
+    {
+        h = 0.62f;              // нейтральный, чуть холодный (B−R ≈ +4, как у остальных поверхностей)
+        s = light ? 0.07f : 0.06f;
+    }
+    else if (light)
+        s = std::clamp(s, 0.20f, 0.40f);
+    else
+        s = std::min(s, 0.90f);
+    if (wide && !isNeutralTone(tone))
+        s *= 0.6f;
+    return QColor::fromHslF(h < 0 ? 0.f : h, s, light ? 0.89f : 0.15f);
+}
+
+IconCache::Backdrop IconCache::backdropNormalized(const Item& item, bool light, bool wide, bool* neutral)
+{
+    const QString source = sourceOf(item);
+    const QString key = source + QLatin1Char('|') + QString::number((light ? 1 : 0) + (wide ? 2 : 0));
+    if (const auto it = m_normBackdrops.constFind(key); it != m_normBackdrops.constEnd())
+    {
+        if (neutral)
+            *neutral = m_normNeutral.value(key);
+        return *it;
+    }
+    const Backdrop raw = backdrop(item);
+    if (!raw.plate.isValid())
+        return raw;
+    QColor tone = raw.plate;
+    if (isNeutralTone(tone) && tone.lightnessF() > 0.75)
+    {
+        const QColor dom = dominantColor(item);
+        if (dom.isValid() && dom.hslSaturationF() > 0.3)
+            tone = dom;     // белая подложка: оттенок даёт сам значок
+    }
+    Backdrop b;
+    b.plate = normalizePlate(tone, light, wide);
+    // Размытый фон: яркость пикселей — вокруг выровненной светлоты (разброс вдвое мягче), свой оттенок и насыщенность — как у значка
+    if (!raw.soft.isNull())
+    {
+        const QImage src = raw.soft.convertToFormat(QImage::Format_ARGB32);
+        double sum = 0;
+        for (int y = 0; y < src.height(); ++y)
+            for (int x = 0; x < src.width(); ++x)
+                sum += QColor(src.pixel(x, y)).lightnessF();
+        const double avg = sum / qMax(1, src.width() * src.height());
+        const float baseL = b.plate.lightnessF();
+        QImage out(src.size(), QImage::Format_ARGB32);
+        for (int y = 0; y < src.height(); ++y)
+            for (int x = 0; x < src.width(); ++x)
+            {
+                const QColor c(src.pixel(x, y));
+                const bool neu = isNeutralTone(c);
+                const float h = neu ? b.plate.hslHueF() : c.hslHueF();
+                float s = neu ? b.plate.hslSaturationF() : c.hslSaturationF();
+                if (!neu)
+                    s = light ? std::clamp(s, 0.20f, 0.40f) : std::min(s, 0.90f);
+                if (wide && !neu)
+                    s *= 0.6f;
+                const float l = std::clamp(baseL + float(c.lightnessF() - avg) * 0.5f, light ? 0.62f : 0.04f, light ? 0.97f : 0.38f);
+                QColor n = QColor::fromHslF(h < 0 ? 0.f : h, s, l);
+                n.setAlpha(qAlpha(src.pixel(x, y)));
+                out.setPixel(x, y, n.rgba());
+            }
+        b.soft = out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+        b.softBottom = QColor(b.soft.copy(0, b.soft.height() * 2 / 3, b.soft.width(), b.soft.height() / 3)
+                                  .scaled(1, 1, Qt::IgnoreAspectRatio, Qt::SmoothTransformation).pixel(0, 0));
+    }
+    const bool neu = isNeutralTone(b.plate);
+    m_normBackdrops.insert(key, b);
+    m_normNeutral.insert(key, neu);
+    if (neutral)
+        *neutral = neu;
     return b;
 }
 
@@ -338,7 +599,7 @@ IconCache::Backdrop IconCache::makeBackdrop(const QImage& base)
 
 QColor IconCache::dominantColor(const Item& item)
 {
-    const QString& source = item.icon.isEmpty() ? item.path : item.icon;
+    const QString source = sourceOf(item);
     const auto it = m_colors.constFind(source);
     if (it != m_colors.constEnd())
         return *it;
@@ -407,7 +668,7 @@ QString IconCache::faviconFile(const QString& url)
 
 void IconCache::fetchFavicon(const QString& url)
 {
-    if (m_favPending.contains(url))
+    if (PlayBox::active() || m_favPending.contains(url))   // песочница в сеть не ходит
         return;
     m_favPending.insert(url);
     const QString file = faviconFile(url);
@@ -480,6 +741,10 @@ void IconCache::fetchFavicon(const QString& url)
             const QString prefix = url + QLatin1Char('|');
             for (auto i = self->m_done.begin(); i != self->m_done.end();)
                 i = i.key().startsWith(prefix) ? self->m_done.erase(i) : std::next(i);
+            for (auto i = self->m_fitted.begin(); i != self->m_fitted.end();)
+                i = i.key().startsWith(prefix) ? self->m_fitted.erase(i) : std::next(i);
+            for (auto i = self->m_grown.begin(); i != self->m_grown.end();)
+                i = i.key().startsWith(prefix) ? self->m_grown.erase(i) : std::next(i);
             emit self->changed();
         }, Qt::QueuedConnection);
     }).detach();
@@ -517,17 +782,29 @@ void IconCache::pruneExact()
 // файлы с диска. Нужные размеры — те же, что запросит get(): 128 и 256 (исходники для 48–128 px плитки).
 void IconCache::prefetch(const QStringList& sources)
 {
-    static std::atomic<bool> busy{false};
+    static std::atomic<bool> busy{false}, stop{false};
     if (sources.isEmpty() || busy.exchange(true))
         return;
+    // Программа закрывается: значок (QPixmap) без неё создавать нельзя — Qt аварийно завершает процесс. Дожидаемся потока
+    static const bool hooked = [] {
+        qAddPostRoutine([] {
+            stop = true;
+            for (int i = 0; busy && i < 300; ++i)
+                Sleep(10);
+        });
+        return true;
+    }();
+    Q_UNUSED(hooked)
     std::thread([sources] {
         const HRESULT co = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
         for (const QString& s : sources)
         {
-            if (s.isEmpty() || Config::isWebLink(s) || s.startsWith(QStringLiteral("calc:")))
+            if (s.isEmpty() || Config::isWebLink(s) || s.startsWith(QStringLiteral("calc:")) || s.startsWith(QStringLiteral("timer:")) || s.startsWith(QStringLiteral("cmd:")))
                 continue;
             for (int need : {128, 256})
             {
+                if (stop)
+                    break;
                 const QString file = diskFile(s, need);
                 if (QFile::exists(file))
                     continue;
@@ -552,10 +829,11 @@ QString IconCache::diskCacheDir()
     const QString base = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
     static const bool oldRemoved = [&base] {
         QDir(base + QStringLiteral("/icons")).removeRecursively();
+        QDir(base + QStringLiteral("/icons3")).removeRecursively(); // мелкие значки в рамке
         return true;
     }();
     Q_UNUSED(oldRemoved)
-    return base + QStringLiteral("/icons3");
+    return base + QStringLiteral("/icons4");
 }
 
 void IconCache::clearDiskCache()

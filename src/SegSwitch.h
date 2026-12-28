@@ -54,7 +54,8 @@ protected:
 
         const QRectF act = isChecked() ? QRectF(pill.left(), pill.top(), segW, h)
                                        : QRectF(pill.left() + segW, pill.top(), segW, h);
-        QColor fill = isEnabled() ? accent : QColor(0x3A, 0x45, 0x60);
+        // Цветом — только «Вкл»: синее «Выкл» читалось как «включено»
+        QColor fill = !isEnabled() ? QColor(0x3A, 0x45, 0x60) : isChecked() ? accent : QColor(0x6B, 0x70, 0x7C);
         if (m_hover && isEnabled()) fill = fill.lighter(112);
         p.setPen(Qt::NoPen);
         p.setBrush(fill);

@@ -1,3 +1,7 @@
+﻿#include "HoverFade.h"
+#include "LiquidGlass.h"
+#include "LiveRim.h"
+#include <QCache>
 #include "Skin.h"
 #include "Lang.h"
 #include "Settings.h"
@@ -16,6 +20,7 @@
 Skin* makeStudioSkin();
 Skin* makeBentoSkin();
 Skin* makeFluentSkin();
+Skin* makeGlassSkin();
 
 namespace
 {
@@ -40,13 +45,14 @@ void Skin::select(int kind)
     case Studio: holder().reset(makeStudioSkin()); break;
     case Bento:  holder().reset(makeBentoSkin()); break;
     case Fluent: holder().reset(makeFluentSkin()); break;
+    case Glass:  holder().reset(makeGlassSkin()); break;
     default:     holder().reset(new Skin); break;
     }
 }
 
 QStringList Skin::names()
 {
-    return {TXT("Классический"), QStringLiteral("Studio"), QStringLiteral("Bento"), QStringLiteral("Fluent")};
+    return {TXT("Классический"), QStringLiteral("Studio"), QStringLiteral("Bento"), QStringLiteral("Fluent"), TXT("Стекло")};
 }
 
 // ---------- помощники ----------
@@ -85,13 +91,10 @@ void Skin::drawLabel(QPainter& p, const QRect& r, const QString& text, const QFo
             line = candidate;
             continue;
         }
+        if (lines.size() == maxLines - 1)
+            break;   // это уже последняя строка: хвост доклеит цикл ниже, а лишнее обрежется с «…»
         lines.append(line);
         line = words[i];
-        if (lines.size() == maxLines - 1)
-        {
-            ++i;
-            break;
-        }
     }
     // Хвост (всё, что не поместилось) — в последнюю строку, с обрезкой.
     for (; i < words.size(); ++i)
@@ -121,10 +124,11 @@ void Skin::drawLabel(QPainter& p, const QRect& r, const QString& text, const QFo
 
 // Название с подсветкой совпавшей части (поиск).
 void Skin::drawHighlighted(QPainter& p, const QRect& r, const QString& text, const QStringList& needles,
-                           const QFont& f, const QColor& c, const QColor& hi)
+                           const QFont& f, const QColor& c)
 {
     const QFontMetrics fm(f);
     p.setFont(f);
+    p.setPen(c);
     int pos = -1, len = 0;
     for (const QString& n : needles)
         if (!n.isEmpty() && (pos = int(text.indexOf(n, 0, Qt::CaseInsensitive))) >= 0)
@@ -132,19 +136,28 @@ void Skin::drawHighlighted(QPainter& p, const QRect& r, const QString& text, con
             len = int(n.size());
             break;
         }
-    if (pos < 0 || fm.horizontalAdvance(text) > r.width())
+    QFont bold = f;
+    bold.setWeight(QFont::Bold);
+    const QFontMetrics bm(bold);
+    const QString parts[3] = {text.left(qMax(0, pos)), text.mid(qMax(0, pos), len), text.mid(qMax(0, pos) + len)};
+    if (pos < 0 || fm.horizontalAdvance(parts[0]) + bm.horizontalAdvance(parts[1]) + fm.horizontalAdvance(parts[2]) > r.width())
     {
-        p.setPen(c);
         p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter, fm.elidedText(text, Qt::ElideRight, r.width()));
         return;
     }
     int x = r.x();
-    const QString parts[3] = {text.left(pos), text.mid(pos, len), text.mid(pos + len)};
     for (int i = 0; i < 3; ++i)
     {
-        p.setPen(i == 1 ? hi : c);
+        const QFontMetrics& m = i == 1 ? bm : fm;
+        const int w = m.horizontalAdvance(parts[i]);
+        p.setFont(i == 1 ? bold : f);
         p.drawText(QRect(x, r.y(), r.right() - x, r.height()), Qt::AlignLeft | Qt::AlignVCenter, parts[i]);
-        x += fm.horizontalAdvance(parts[i]);
+        if (i == 1)
+        {
+            const int baseline = r.y() + (r.height() - fm.height()) / 2 + fm.ascent();
+            p.fillRect(QRect(x, qMin(r.bottom(), baseline + 2), w, 1), c);
+        }
+        x += w;
     }
 }
 
@@ -263,7 +276,8 @@ int Skin::paintHints(QPainter& p, const QRect& r, const QStringList& hints, cons
 }
 
 void Skin::paintHoverName(QPainter& p, const QRect& r, int x, int right, const QString& name, const QString& path,
-                          const QString& location, const QFont& nf, const QColor& nc, const QFont& pf, const QColor& pc)
+                          const QString& location, const QFont& nf, const QColor& nc, const QFont& pf, const QColor& pc,
+                          const QColor& placeColor)
 {
     if (name.isEmpty() || right <= x)
         return;
@@ -285,9 +299,13 @@ void Skin::paintHoverName(QPainter& p, const QRect& r, int x, int right, const Q
     }
     if (location.isEmpty() || right - x < 60)
         return;
-    // Путь — тусклее и с многоточием в середине, чтобы были видны и диск, и имя файла.
-    QColor lc = pc;
-    lc.setAlphaF(pc.alphaF() * 0.8);
+    // Путь — с многоточием в середине, чтобы были видны и диск, и имя файла. Без своего цвета — тусклее группы.
+    QColor lc = placeColor;
+    if (!lc.isValid())
+    {
+        lc = pc;
+        lc.setAlphaF(pc.alphaF() * 0.8);
+    }
     p.setPen(lc);
     p.drawText(QRect(x, r.y(), right - x, r.height()), Qt::AlignLeft | Qt::AlignVCenter,
                pfm.elidedText(location, Qt::ElideMiddle, right - x));
@@ -307,6 +325,14 @@ void Skin::paintToolbarInfo(QPainter& p, const QRect& r, const QStringList& part
     p.drawText(r, Qt::AlignRight | Qt::AlignVCenter, line);
 }
 
+void Skin::paintStats(QPainter& p, const QRect& r, const QString& line) const
+{
+    const QFont f = font(Font::Meta);
+    p.setFont(f);
+    p.setPen(Theme::metaText());
+    p.drawText(r, Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(f).elidedText(line, Qt::ElideRight, r.width()));
+}
+
 void Skin::paintStatusBar(QPainter& p, const QRect& r, const QString& name, const QString& path,
                           const QString& location, const QStringList& hints) const
 {
@@ -315,7 +341,7 @@ void Skin::paintStatusBar(QPainter& p, const QRect& r, const QString& name, cons
     p.fillRect(QRect(r.left() + 10, r.top(), r.width() - 10 - Theme::ContentMargin, 1), a(0.07));
     p.setRenderHint(QPainter::Antialiasing);
     const QFont f = makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 11);
-    const int left = paintHints(p, r.adjusted(0, 1, -Theme::ContentMargin - 4, 0), hints, f, a(0.5), true, 17,
+    const int left = paintHints(p, r.adjusted(0, 1, -Theme::ContentMargin - 4 - s_statusReserve, 0), hints, f, a(0.5), true, 17,
                                 [&](QPainter& pp, const QRectF& kr, const QString& key) {
                                     pp.setPen(QPen(a(0.18), 1));
                                     pp.setBrush(Qt::NoBrush);
@@ -323,8 +349,8 @@ void Skin::paintStatusBar(QPainter& p, const QRect& r, const QString& name, cons
                                     pp.setPen(a(0.75));
                                     pp.drawText(kr, Qt::AlignCenter, key);
                                 });
-    paintHoverName(p, r.adjusted(0, 1, 0, 0), r.left() + 14 + Theme::ContentInsetX, left - 16, name, path, location,
-                   makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 12), a(0.85), f, a(0.45));
+    paintHoverName(p, r.adjusted(0, 1, 0, 0), r.left() + 10 + Theme::ContentInsetX, left - 16, name, path, location,
+                   makeFont({QStringLiteral("Segoe UI Variable Text"), QStringLiteral("Segoe UI")}, 12), a(0.85), f, Theme::metaText(), Theme::metaText());
 }
 
 void Skin::paintPanel(QPainter& p, const QRect& rect, const QImage& backdrop, int effect) const
@@ -337,7 +363,16 @@ void Skin::paintPanel(QPainter& p, const QRect& rect, const QImage& backdrop, in
         // Цвет фона с «Непрозрачностью» — поверх стекла, нашей заливкой
         QPainterPath glass;
         glass.addRoundedRect(panel, glassRadius(), glassRadius());
+        LiveRim::paint(p, rect); // «Жидкое стекло» на живых обоях: край гнёт то, что за окном
         p.fillPath(glass, Theme::PanelBg.color());
+        if (Settings::liveWallpaper && Settings::get().effect == Settings::Effect::Liquid)
+        {
+            // «Жидкое стекло» на живых обоях: край уже изогнут (LiveRim), остальное — как у панели
+            if (!Theme::OnGlass) // вуаль под подписями; в стиле «Стекло» фон не затемняем
+                p.fillPath(glass, Theme::Light ? QColor(255, 255, 255, 90) : QColor(13, 16, 22, 90));
+            paintGlassCoat(p, QRectF(rect), glassRadius());
+            return;
+        }
         if (Theme::PanelBorder.a > 0)
         {
             p.setPen(QPen(Theme::PanelBorder.color(), 1));
@@ -348,7 +383,7 @@ void Skin::paintPanel(QPainter& p, const QRect& rect, const QImage& backdrop, in
     }
     QPainterPath path;
     path.addRoundedRect(panel, Theme::Radius, Theme::Radius);
-    if (effect == 2)
+    if (effect == 2 || effect == 3)   // своё размытие / жидкое стекло
     {
         p.save();
         p.setClipPath(path);
@@ -364,15 +399,82 @@ void Skin::paintPanel(QPainter& p, const QRect& rect, const QImage& backdrop, in
     p.drawPath(path);
 }
 
+void Skin::paintGlassCoat(QPainter& p, const QRectF& r, qreal radius, bool topOnly)
+{
+    if (r.width() < 4 || r.height() < 4)
+        return;
+    const Settings& s = Settings::get();
+    const qreal dpr = p.device() ? p.device()->devicePixelRatioF() : 1.0;
+    const QSize px(qRound(r.width() * dpr), qRound(r.height() * dpr));
+    static QCache<QString, QImage> cache(24 * 1024);   // в килобайтах
+    const QString key = QStringLiteral("%1x%2 %3 %4 %5 %6 %7 %8").arg(px.width()).arg(px.height()).arg(radius).arg(dpr).arg(s.glassStrength).arg(s.glassFilm).arg(s.glassFilmAll).arg(topOnly);
+    const QImage* coat = cache.object(key);
+    QImage fresh;
+    if (!coat)
+    {
+        fresh = glassCoat(px, radius, dpr, s.glassStrength / 100.f, s.filmStrength(), s.glassFilmAll, topOnly);
+        cache.insert(key, new QImage(fresh), std::max<qsizetype>(1, fresh.sizeInBytes() / 1024));
+        coat = &fresh;
+    }
+    p.drawImage(r, *coat);
+}
+
+void Skin::paintGlassFace(QPainter& p, const QRectF& r, qreal radius)
+{
+    const Settings& s = Settings::get();
+    if (s.skin == 4)
+        return;   // стиль «Стекло» — одна пластина на всё меню, внутри рамок нет
+    if (s.effect != Settings::Effect::Liquid || r.width() < 4 || r.height() < 4)
+        return;
+    const qreal st = std::clamp(s.glassStrength, 0, 100) / 100.0;
+    const qreal rimK = 0.35 + 0.5 * st;   // как у панели (LiquidGlass.cpp)
+    const QRectF box = r.adjusted(0.5, 0.5, -0.5, -0.5);
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing);
+    // Блик по верхней половине (как у стеклянных значков GlassDock), без теней и тёмных линий
+    QLinearGradient sheen(box.topLeft(), QPointF(box.left(), box.top() + box.height() * 0.55));
+    sheen.setColorAt(0, QColor(255, 255, 255, int(70 * rimK)));
+    sheen.setColorAt(1, QColor(255, 255, 255, 0));
+    p.setPen(Qt::NoPen);
+    p.setBrush(sheen);
+    p.drawRoundedRect(box, radius, radius);
+    // Контур по диагонали: яркие левый верхний и правый нижний углы, бока слабее
+    QLinearGradient rim(box.topLeft(), box.bottomRight());
+    rim.setColorAt(0, QColor(255, 255, 255, int(190 * rimK)));
+    rim.setColorAt(0.35, QColor(255, 255, 255, int(50 * rimK)));
+    rim.setColorAt(0.65, QColor(255, 255, 255, int(50 * rimK)));
+    rim.setColorAt(1, QColor(255, 255, 255, int(150 * rimK)));
+    p.setPen(QPen(QBrush(rim), 1.0));
+    p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(box, radius, radius);
+    p.restore();
+}
+
+void Skin::paintWidgetTile(QPainter& p, const QRect& r) const
+{
+    const QRectF box = QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5);
+    const qreal radius = std::max(Theme::TileRadius, 6);
+    p.save();
+    p.setPen(QPen(Theme::PanelBorder.color(), 1));
+    p.setBrush(Theme::TileBg.color());
+    p.drawRoundedRect(box, radius, radius);
+    p.restore();
+}
+
 void Skin::paintSidebarBack(QPainter&, const QRect&) const {}
 
 void Skin::paintSidebarButton(QPainter& p, const SidebarButtonPaint& b) const
 {
-    if (b.hover || b.active)
+    if (b.hover > 0 || b.active)
     {
+        p.save();
+        squeeze(p, b.r, b.scale);
         p.setPen(Qt::NoPen);
-        p.setBrush((b.pressed ? Theme::TilePressed : b.hover ? Theme::TileHover : Theme::TileBg).color());
+        p.setBrush(b.pressed ? Theme::TilePressed.color()
+                   : b.active ? mix(Theme::TileBg.color(), Theme::TileHover.color(), b.hover)
+                              : faded(Theme::TileHover.color(), b.hover));
         p.drawRoundedRect(b.r, 6, 6);
+        p.restore();
     }
     if (b.active)
     {
@@ -384,7 +486,7 @@ void Skin::paintSidebarButton(QPainter& p, const SidebarButtonPaint& b) const
 void Skin::paintSearchField(QPainter& p, const QRect& r, const QString& text, bool caret, bool focused) const
 {
     const bool active = !text.isEmpty() || focused;
-    p.setPen(QPen(active ? Theme::Accent.color() : Theme::PanelBorder.color(), 1));
+    p.setPen(QPen(active ? Theme::TextColor.color() : Theme::PanelBorder.color(), 1));
     p.setBrush(Theme::Rgba::from(Theme::TextColor.color(), 14).color());
     p.drawRoundedRect(QRectF(r).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
     const QFont f = font(Font::Search);
@@ -392,13 +494,14 @@ void Skin::paintSearchField(QPainter& p, const QRect& r, const QString& text, bo
     p.setFont(f);
     const QRect tr = r.adjusted(14, 0, -14, 0);
     p.setPen((!text.isEmpty() ? Theme::TextColor : Theme::SubText).color());
-    const QString shown = !text.isEmpty() ? text : TXT("Поиск приложений, параметров и файлов");
+    const QString shown = !text.isEmpty() ? text : TXT("Поиск программ, параметров и файлов");
+    paintSearchSelection(p, tr, fm, text);
     if (!(focused && text.isEmpty()))
         p.drawText(tr, Qt::AlignLeft | Qt::AlignVCenter, fm.elidedText(shown, Qt::ElideRight, tr.width()));
     if (active && caret)
     {
         const int x = tr.x() + qMin(fm.horizontalAdvance(text), tr.width()) + 1;
-        p.fillRect(QRect(x, r.center().y() - 8, 1, 16), Theme::Accent.color());
+        p.fillRect(QRect(x, r.center().y() - 8, 1, 16), Theme::TextColor.color());
     }
 }
 
@@ -422,9 +525,10 @@ void Skin::paintGroup(QPainter& p, const GroupPaint& g) const
     const QFont f = font(Font::GroupTitle);
     const QFontMetrics fm(f);
     p.setFont(f);
-    const QRect tr(g.header.x() + Theme::GroupPad, g.header.y(), g.header.width() - 2 * Theme::GroupPad, g.header.height());
+    const QRect tr(g.header.x() + Theme::GroupPad, g.header.y(),
+                   g.header.width() - 2 * Theme::GroupPad - g.reserveRight, g.header.height());
     auto label = [&](int i) {
-        return gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title;
+        return g.tabText ? g.tabText(i) : gr.tabs[i].title.isEmpty() ? TXT("Без названия") : gr.tabs[i].title;
     };
     if (gr.tabs.size() == 1)
     {
@@ -438,10 +542,10 @@ void Skin::paintGroup(QPainter& p, const GroupPaint& g) const
     {
         const QRect r = g.tabRect(i);
         const bool active = i == gr.activeTab;
-        if (active || g.hoverTab == i)
+        if (const qreal h = g.tabHover(i); active || h > 0)
         {
             p.setPen(Qt::NoPen);
-            p.setBrush((active ? Theme::ChipBg : Theme::TileHover).color());
+            p.setBrush(active ? Theme::ChipBg.color() : faded(Theme::TileHover.color(), h));
             p.drawRoundedRect(r, 5, 5);
         }
         QFont tf = f;
@@ -480,7 +584,16 @@ void Skin::paintTile(QPainter& p, const TilePaint& t) const
     const QFontMetrics fm(f);
     QRect iconArea = r;
     QRect label;
-    if (withLabel)
+    // Широкая плитка: значок слева, подпись справа — иначе по бокам пустые поля
+    const bool side = withLabel && !t.tile->isFolder && r.width() * 2 >= r.height() * 3;
+    if (side)
+    {
+        const int px = r.height() >= 4 * Theme::Cell ? Theme::IconLarge : Theme::IconMedium;
+        const int pad = qBound(8, (r.height() - px) / 2, Theme::Cell / 2);
+        iconArea = QRect(r.x() + pad, r.y(), px, r.height());
+        label = QRect(iconArea.right() + 1 + 10, r.y() + 4, r.right() - iconArea.right() - 18, r.height() - 8);
+    }
+    else if (withLabel)
     {
         label = QRect(r.x() + 8, r.bottom() - 7 - fm.height(), r.width() - 16, fm.height());
         iconArea = QRect(r.x(), r.y(), r.width(), label.top() - r.y());
@@ -495,13 +608,14 @@ void Skin::paintTile(QPainter& p, const TilePaint& t) const
         t.icon(p, t.tile->item, ir);
     }
     if (withLabel)
-        drawLabel(p, label, t.tile->item.name, f, Theme::TextColor.color(), 1, Qt::AlignLeft | Qt::AlignVCenter);
+        drawLabel(p, label, Config::displayName(t.tile->item.name), f, Theme::TextColor.color(), side ? 2 : 1,
+                  (side ? Qt::AlignLeft : Qt::AlignHCenter) | Qt::AlignVCenter);   // под значком, как в Fluent; у широкой — справа
     p.restore();
 }
 
 void Skin::paintFocus(QPainter& p, const QRect& r) const
 {
-    p.setPen(QPen(Theme::Accent.color(), 2));
+    p.setPen(QPen(Theme::TextColor.color(), 2));   // не акцентом: оранжевый — только сигнал
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(QRectF(r).adjusted(1, 1, -1, -1), Theme::TileRadius + 1, Theme::TileRadius + 1);
 }
@@ -509,20 +623,20 @@ void Skin::paintFocus(QPainter& p, const QRect& r) const
 void Skin::paintInsert(QPainter& p, const QRect& r) const
 {
     p.setPen(Qt::NoPen);
-    p.setBrush(Theme::Accent.color());
+    p.setBrush(Theme::TextColor.color());   // оранжевый — только сигнал
     p.drawRoundedRect(r, 1.5, 1.5);
 }
 
 void Skin::paintFolderTarget(QPainter& p, const QRect& r) const
 {
-    p.setPen(QPen(Theme::Accent.color(), 2));
+    p.setPen(QPen(Theme::TextColor.color(), 2));
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r.adjusted(1, 1, -1, -1), Theme::TileRadius, Theme::TileRadius);
 }
 
 void Skin::paintNewGroup(QPainter& p, const QRect& r) const
 {
-    p.setPen(QPen(Theme::Accent.color(), 1.5, Qt::DashLine));
+    p.setPen(QPen(Theme::TextColor.color(), 1.5, Qt::DashLine));
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r, Theme::GroupRadius, Theme::GroupRadius);
     p.setFont(font(Font::Tile));
@@ -543,19 +657,65 @@ void Skin::paintListSection(QPainter& p, const QRect& r, const QString& title, b
     p.drawText(r.adjusted(8, 0, 0, -4), Qt::AlignLeft | Qt::AlignBottom, title);
 }
 
-void Skin::paintListRow(QPainter& p, const ListRowPaint& row) const
+void Skin::paintBestRow(QPainter& p, const ListRowPaint& row, const QColor& plate, qreal radius, const QColor& text,
+                        const QColor& subText) const
 {
+    p.setRenderHint(QPainter::Antialiasing);
     if (row.hover || row.selected)
     {
         p.setPen(Qt::NoPen);
-        p.setBrush((row.pressed ? Theme::TilePressed : row.hover ? Theme::TileHover : Theme::TileBg).color());
+        p.setBrush(faded(plate, rowPlate(row)));
+        p.drawRoundedRect(QRectF(row.r), radius, radius);
+    }
+    const QRect ir(row.r.x() + 10, row.r.center().y() - 20, 40, 40);
+    row.icon(p, *row.item, ir);
+    const int left = ir.right() + 13;
+    const int right = row.r.right() - (row.selected ? 34 : 12);
+    QFont nf = font(Font::ListRow);
+    nf.setPixelSize(15);
+    nf.setWeight(QFont::DemiBold);
+    QFont sf = font(Font::ListRow);
+    sf.setPixelSize(12);
+    const int h = row.r.height();
+    const QRect nameR(left, row.r.y() + h / 2 - 20, right - left, 20);
+    drawHighlighted(p, nameR, row.item->name, row.highlight, nf, text);
+    if (!row.sub.isEmpty())
+    {
+        p.setFont(sf);
+        p.setPen(subText);
+        p.drawText(QRect(left, nameR.bottom() + 1, right - left, 18), Qt::AlignLeft | Qt::AlignVCenter,
+                   QFontMetrics(sf).elidedText(row.sub, Qt::ElideRight, right - left));
+    }
+    if (row.selected)
+    {
+        QFont ef = sf;
+        ef.setPixelSize(14);
+        p.setFont(ef);
+        p.setPen(subText);
+        p.drawText(QRect(row.r.right() - 30, row.r.y(), 22, h), Qt::AlignCenter, QStringLiteral("\u21B5"));
+    }
+}
+
+void Skin::paintListRow(QPainter& p, const ListRowPaint& row) const
+{
+    const QColor plate = row.pressed ? Theme::TilePressed.color()
+                         : row.selected ? mix(Theme::TileBg.color(), Theme::TileHover.color(), row.hover)
+                                        : Theme::TileHover.color();
+    if (row.large)
+    {
+        paintBestRow(p, row, plate, 8, Theme::TextColor.color(), Theme::SubText.color());
+        return;
+    }
+    if (row.hover > 0 || row.selected)
+    {
+        p.setPen(Qt::NoPen);
+        p.setBrush(faded(plate, rowPlate(row)));
         p.drawRoundedRect(row.r, 6, 6);
     }
     const QRect ir(row.r.x() + 8, row.r.center().y() - Theme::ListIcon / 2, Theme::ListIcon, Theme::ListIcon);
     row.icon(p, *row.item, ir);
     const QRect tr(ir.right() + 10, row.r.y(), row.r.right() - ir.right() - 14, row.r.height());
-    drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), Theme::TextColor.color(),
-                    Theme::Accent.color());
+    drawHighlighted(p, tr, row.item->name, row.highlight, font(Font::ListRow), Theme::TextColor.color());
 }
 
 // ---------- мини-плеер ----------
@@ -565,7 +725,7 @@ QRect Skin::mediaPartRect(const QRect& r, int part)
     const int pad = 4;
     const int s = r.height() - 2 * pad;
     const int y = r.y() + pad;
-    const QRect close(r.right() - pad - 18 + 1, y, 18, s);
+    const QRect close(r.right() - pad - 28 + 1, y, 28, s);
     const QRect next(close.left() - 2 - s, y, s, s);
     const QRect play(next.left() - 2 - s, y, s, s);
     const QRect prev(play.left() - 2 - s, y, s, s);
@@ -616,6 +776,47 @@ QRect Skin::mediaPanelRect(const QRect& r, int part, bool artBackground)
     }
 }
 
+// Карточка в виджете «Плеер». Поля 12/14 (снизу место под уголок растягивания), зазоры 8 и 10.
+// Снизу вверх: кнопки, ползунок, строка с названием; остальное — большая обложка. Места мало — обложка миниатюрой слева от названия.
+QRect Skin::mediaCardRect(const QRect& r, int part)
+{
+    const int gap = 8, gapBig = 10, headH = 44, seekH = 18, playS = 46, sideS = 40, minArt = 72;
+    const QRect in = r.adjusted(12, 12, -12, -14);
+    const int used = headH + gap + seekH + gapBig + playS;   // = kCardMinH
+    const bool big = in.height() >= used + gap + minArt;
+    const int bottom = big ? in.bottom() + 1 : in.top() + (in.height() + used) / 2;   // без большой обложки — по центру
+    const int btnTop = bottom - playS;
+    const int seekTop = btnTop - gapBig - seekH;
+    const int headTop = seekTop - gap - headH;
+    const int cx = in.center().x(), cy = btnTop + playS / 2;
+    const QRect play(cx - playS / 2, btnTop, playS, playS);
+    const QRect prev(play.left() - 16 - sideS, cy - sideS / 2, sideS, sideS);
+    const QRect next(play.right() + 1 + 16, cy - sideS / 2, sideS, sideS);
+    const QRect close(in.right() - 30 + 1, headTop, 30, 30);
+    QRect art;
+    if (big)
+    {
+        const int side = qMin(in.width(), headTop - gap - in.top());
+        art = QRect(in.center().x() - side / 2, in.top(), side, side);
+    }
+    else
+        art = QRect(in.left(), headTop, headH, headH);
+    const int x0 = big ? in.left() : art.right() + 1 + 10;
+    switch (part)
+    {
+    case MediaArt:       return art;
+    case MediaText:      return QRect(x0, headTop, qMax(0, close.left() - 8 - x0), headH);
+    case MediaClose:     return close;
+    case MediaPlay:      return play;
+    case MediaPrev:      return prev;
+    case MediaNext:      return next;
+    case MediaSeek:      return QRect(in.left() + 52, seekTop, in.width() - 104, seekH);
+    case MediaTimeLeft:  return QRect(in.left(), seekTop, 46, seekH);
+    case MediaTimeRight: return QRect(in.right() - 46 + 1, seekTop, 46, seekH);
+    default:             return {};
+    }
+}
+
 MediaStyle Skin::mediaStyle(const QRect&) const
 {
     const QColor t = Theme::TextColor.color();
@@ -655,7 +856,7 @@ namespace
                 return c.second;
         QImage out = img.scaled(size, mode, Qt::SmoothTransformation);
         cache.prepend({k, out});
-        if (cache.size() > 6)
+        if (cache.size() > 8)
             cache.removeLast();
         return out;
     }
@@ -756,9 +957,11 @@ namespace
             else if (part != Skin::MediaClose)
                 br = br.adjusted(1, 1, -1, -1);
             const bool enabled = part == Skin::MediaPrev ? m.canPrev : part == Skin::MediaNext ? m.canNext : true;
-            const bool hot = enabled && m.hover == part;
+            const qreal lit = enabled ? m.lit[size_t(part)] : 0.0;
+            const bool hot = lit > 0;
             const qreal rad = st.roundButtons ? br.height() / 2 : 3;
             p.save();
+            Skin::squeeze(p, br, HoverFade::pressScale(enabled ? m.push[size_t(part)] : 0.0));
             if (part == Skin::MediaPlay)
             {
                 p.setPen(Qt::NoPen);
@@ -766,21 +969,22 @@ namespace
                 p.drawRoundedRect(br, rad, rad);
                 if (hot)
                 {
-                    p.setBrush(Theme::Light ? QColor(0, 0, 0, m.pressed == part ? 18 : 28) : QColor(255, 255, 255, m.pressed == part ? 20 : 34));
+                    p.setBrush(Skin::faded(Theme::Light ? QColor(0, 0, 0, m.pressed == part ? 18 : 28)
+                                                        : QColor(255, 255, 255, m.pressed == part ? 20 : 34), lit));
                     p.drawRoundedRect(br, rad, rad);
                 }
             }
             else if (hot)
             {
                 p.setPen(Qt::NoPen);
-                p.setBrush(st.hoverBg);
+                p.setBrush(Skin::faded(st.hoverBg, lit));
                 p.drawRoundedRect(br, rad, rad);
             }
             QColor c = part == Skin::MediaPlay ? st.playGlyph : st.glyph;
             if (!enabled)
                 c.setAlphaF(c.alphaF() * 0.3);
-            if ((part == Skin::MediaClose || part == Skin::MediaCollapse) && !hot)
-                c.setAlphaF(c.alphaF() * 0.65);
+            if (part == Skin::MediaClose || part == Skin::MediaCollapse)
+                c.setAlphaF(c.alphaF() * (0.65 + 0.35 * lit));
             mediaGlyph(p, part, br, c, m.playing);
             p.restore();
         }
@@ -794,31 +998,77 @@ namespace
     }
 }
 
+// Яркость самого тёмного места под кнопкой «играть» и ползунком (светлая тема): окно меню, подложка стиля,
+// а на большой панели — ещё и обложка фоном с затемнением
+static double mediaBackLum(const MediaStyle& st, const MediaPaint& m)
+{
+    const auto over = [](const QColor& under, const QColor& top) {
+        QColor c = top;
+        c.setAlpha(255);
+        return Skin::mix(under, c, top.alphaF());
+    };
+    // Светлый фон почти непрозрачен; то, что всё же просвечивает, берём средне-серым
+    const QColor base = over(QColor(128, 128, 128), Theme::PanelBg.color());
+    if (!m.panel)
+        return Theme::relLuminance(over(base, st.bg));
+    double lum = Theme::relLuminance(base);
+    if (!m.artBackground || m.artBlur.isNull())
+        return lum;
+    const QImage img = scaledCached(m.artBlur, m.r.size(), Qt::KeepAspectRatioByExpanding);
+    const QImage old = m.trk < 1 && !m.prevArtBlur.isNull() ? scaledCached(m.prevArtBlur, m.r.size(), Qt::KeepAspectRatioByExpanding) : QImage();
+    const auto pixel = [&](const QImage& from, const QPoint& at) {
+        return from.pixelColor(qBound(0, at.x() - m.r.x() + (from.width() - m.r.width()) / 2, from.width() - 1),
+                               qBound(0, at.y() - m.r.y() + (from.height() - m.r.height()) / 2, from.height() - 1));
+    };
+    for (int part : {int(Skin::MediaPlay), int(Skin::MediaSeek)})
+    {
+        const QRect r = Skin::mediaPanelRect(m.r, part, true);
+        for (int ix = 0; ix <= 8; ++ix)
+            for (int iy = 0; iy <= 2; ++iy)
+            {
+                const QPoint at(r.x() + r.width() * ix / 8, r.y() + r.height() * iy / 2);
+                QColor art = pixel(img, at);
+                if (!old.isNull())
+                    art = Skin::mix(pixel(old, at), art, m.trk);
+                QColor shade = Theme::PanelBg.color();
+                shade.setAlpha(qBound(40, 150 - 110 * (at.x() - m.r.x()) / qMax(1, m.r.width()), 150));
+                lum = qMin(lum, Theme::relLuminance(over(Skin::mix(base, art, m.artOpacity), shade)));
+            }
+    }
+    return lum;
+}
+
 // Цвет плеера из настроек (акцент или обложка) поверх стиля: полоса, волна и кнопка «играть».
 static void applyTint(MediaStyle& st, const MediaPaint& m)
 {
     if (!m.tintA.isValid())
         return;
+    QColor tintA = m.tintA, tintB = m.tintB.isValid() ? m.tintB : m.tintA;
+    if (Theme::Light)
+    {
+        const double lum = mediaBackLum(st, m);
+        tintA = Theme::readableOn(tintA, lum);
+        tintB = Theme::readableOn(tintB, lum);
+    }
     QLinearGradient g(0, 0, 1, 1);
     g.setCoordinateMode(QGradient::ObjectBoundingMode);
-    g.setColorAt(0, m.tintA);
-    g.setColorAt(1, m.tintB.isValid() ? m.tintB : m.tintA);
+    g.setColorAt(0, tintA);
+    g.setColorAt(1, tintB);
     // Полоса тонкая — ей градиент слева направо, иначе виден только один цвет
     QLinearGradient h(0, 0, 1, 0);
     h.setCoordinateMode(QGradient::ObjectBoundingMode);
-    h.setColorAt(0, m.tintA);
-    h.setColorAt(1, m.tintB.isValid() ? m.tintB : m.tintA);
+    h.setColorAt(0, tintA);
+    h.setColorAt(1, tintB);
     st.progress = QBrush(h);
     const bool glyphOnly = st.playBg.style() == Qt::SolidPattern && st.playBg.color().alpha() == 0;
     if (glyphOnly)
     {
-        st.playGlyph = m.tintA; // Studio: у кнопки нет подложки — красим сам значок
+        st.playGlyph = tintA; // Studio: у кнопки нет подложки — красим сам значок
         return;
     }
     st.playBg = QBrush(g);
     // Значок на кнопке — тёмный на светлой заливке, белый на тёмной.
-    const qreal l = 0.2126 * m.tintA.redF() + 0.7152 * m.tintA.greenF() + 0.0722 * m.tintA.blueF();
-    st.playGlyph = l > 0.62 ? QColor(0x10, 0x12, 0x18) : QColor(255, 255, 255);
+    st.playGlyph = Theme::onFill(QColor((tintA.red() + tintB.red()) / 2, (tintA.green() + tintB.green()) / 2, (tintA.blue() + tintB.blue()) / 2));
 }
 
 void Skin::paintMediaPlayer(QPainter& p, const MediaPaint& m) const
@@ -832,10 +1082,10 @@ void Skin::paintMediaPlayer(QPainter& p, const MediaPaint& m) const
     p.setPen(st.border.alpha() ? QPen(st.border, 1) : QPen(Qt::NoPen));
     p.setBrush(st.bg);
     p.drawRoundedRect(rf, st.radius, st.radius);
-    if (m.hover == MediaBody || m.hover == MediaArt || m.hover == MediaText)
+    if (const qreal k = m.lit[MediaBody]; k > 0)
     {
         // Наведение на трек — подсказка, что по клику плеер раскроется
-        p.setBrush(st.hoverBg);
+        p.setBrush(faded(st.hoverBg, k));
         p.setPen(Qt::NoPen);
         p.drawRoundedRect(rf, st.radius, st.radius);
     }
@@ -846,7 +1096,7 @@ void Skin::paintMediaPlayer(QPainter& p, const MediaPaint& m) const
     if (tr.width() > 20)
     {
         const QFontMetrics tfm(st.title), sfm(st.sub);
-        const QString artist = st.upperSub ? m.artist.toUpper() : m.artist;
+        const QString artist = m.artist;
         const int total = tfm.height() + (artist.isEmpty() ? 0 : sfm.height() - 1);
         int y = tr.center().y() - total / 2;
         p.setFont(st.title);
@@ -876,7 +1126,7 @@ void Skin::paintMediaPanel(QPainter& p, const MediaPaint& m) const
     p.save();
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
-    auto rectOf = [&](int part) { return mediaPanelRect(m.r, part, m.artBackground); };
+    auto rectOf = [&](int part) { return m.card ? mediaCardRect(m.r, part) : mediaPanelRect(m.r, part, m.artBackground); };
 
     // Обложка на весь фон: размытая, с затемнением слева, чтобы читался текст
     if (m.artBackground && !m.artBlur.isNull())
@@ -885,9 +1135,19 @@ void Skin::paintMediaPanel(QPainter& p, const MediaPaint& m) const
         clip.addRoundedRect(QRectF(m.r), m.panelRadius, m.panelRadius);
         p.save();
         p.setClipPath(clip);
-        p.setOpacity(m.artOpacity);
-        const QImage img = scaledCached(m.artBlur, m.r.size(), Qt::KeepAspectRatioByExpanding);
-        p.drawImage(m.r.topLeft(), img, QRect((img.width() - m.r.width()) / 2, (img.height() - m.r.height()) / 2, m.r.width(), m.r.height()));
+        const auto layer = [&](const QImage& blur, qreal opacity) {
+            p.setOpacity(opacity);
+            const QImage img = scaledCached(blur, m.r.size(), Qt::KeepAspectRatioByExpanding);
+            p.drawImage(m.r.topLeft(), img, QRect((img.width() - m.r.width()) / 2, (img.height() - m.r.height()) / 2, m.r.width(), m.r.height()));
+        };
+        if (m.trk < 1 && !m.prevArtBlur.isNull())
+        {
+            // Две прозрачные обложки в сумме дают ту же силу, что одна: без скачка в конце перехода
+            layer(m.prevArtBlur, m.artOpacity * (1 - m.trk) / (1 - m.artOpacity * m.trk));
+            layer(m.artBlur, m.artOpacity * m.trk);
+        }
+        else
+            layer(m.artBlur, m.artOpacity);
         p.setOpacity(1);
         QLinearGradient shade(m.r.topLeft(), m.r.topRight());
         QColor dark = Theme::PanelBg.color();
@@ -927,28 +1187,56 @@ void Skin::paintMediaPanel(QPainter& p, const MediaPaint& m) const
             p.restore();
         };
         p.setCompositionMode(QPainter::CompositionMode_Plus); // свет складывается, а не перекрывает
-        blob(m.r.x() + m.r.width() * 0.32 + drift, m.glowA, 1.0);
-        blob(m.r.x() + m.r.width() * 0.68 - drift, m.glowB, 0.9);
+        blob(m.r.x() + m.r.width() * 0.32 + drift, m.glowA, m.glowK);
+        blob(m.r.x() + m.r.width() * 0.68 - drift, m.glowB, 0.9 * m.glowK);
         p.restore();
     }
 
     if (!m.artBackground)
+    {
+        if (m.trk < 1)
+        {
+            // Прошлая обложка снизу целиком, новая проявляется поверх
+            MediaPaint old = m;
+            old.appIcon = m.prevAppIcon;
+            old.appSoft = m.prevAppSoft;
+            old.appPlate = m.prevAppPlate;
+            paintArt(p, rectOf(MediaArt), m.prevArt, st.artRadius * 2, st, old);
+        }
+        p.save();
+        p.setOpacity(m.trk);
         paintArt(p, rectOf(MediaArt), m.art, st.artRadius * 2, st, m);
+        p.restore();
+    }
 
     // Трек
     const QRect tr = rectOf(MediaText);
     const QFontMetrics tfm(st.title), sfm(st.sub);
-    p.setFont(st.title);
-    p.setPen(st.titleColor);
-    p.drawText(QRect(tr.x(), tr.y(), tr.width(), tfm.height()), Qt::AlignLeft | Qt::AlignVCenter,
-               tfm.elidedText(m.title, Qt::ElideRight, tr.width()));
-    const QString artist = st.upperSub ? m.artist.toUpper() : m.artist;
-    if (!artist.isEmpty())
+    const auto track = [&](const QString& title, const QString& artist, qreal alpha) {
+        if (alpha <= 0.004)
+            return;
+        p.save();
+        p.setOpacity(alpha);
+        p.setFont(st.title);
+        p.setPen(st.titleColor);
+        p.drawText(QRect(tr.x(), tr.y(), tr.width(), tfm.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                   tfm.elidedText(title, Qt::ElideRight, tr.width()));
+        if (!artist.isEmpty())
+        {
+            p.setFont(st.sub);
+            p.setPen(st.subColor);
+            p.drawText(QRect(tr.x(), tr.y() + tfm.height() + 1, tr.width(), sfm.height()), Qt::AlignLeft | Qt::AlignVCenter,
+                       sfm.elidedText(artist, Qt::ElideRight, tr.width()));
+        }
+        p.restore();
+    };
+    // Как на панели задач: прошлый текст гаснет за первые 60 %, новый проявляется с 40 %
+    if (m.trk >= 1 || (m.prevTitle == m.title && m.prevArtist == m.artist))
+        track(m.title, m.artist, 1);
+    else
     {
-        p.setFont(st.sub);
-        p.setPen(st.subColor);
-        p.drawText(QRect(tr.x(), tr.y() + tfm.height() + 1, tr.width(), sfm.height()), Qt::AlignLeft | Qt::AlignVCenter,
-                   sfm.elidedText(artist, Qt::ElideRight, tr.width()));
+        track(m.prevTitle, m.prevArtist, m.prevTextAlpha * (1 - qMin(1.0, m.trk / 0.6)));
+        track(m.title, m.artist, qMax(0.0, (m.trk - 0.4) / 0.6));
     }
 
     paintButtons(p, m, st, rectOf, {int(MediaPrev), int(MediaPlay), int(MediaNext), int(MediaCollapse), int(MediaClose)});
@@ -998,7 +1286,7 @@ void Skin::paintMediaPanel(QPainter& p, const MediaPaint& m) const
             p.drawLine(QPointF(sr.left(), cy), QPointF(qMax(qreal(sr.left()), xEnd), cy));
         // Ползунок-«таблетка», при наведении — крупнее
         p.setPen(Qt::NoPen);
-        p.setBrush(hot ? QBrush(QColor(255, 255, 255)) : prog);
+        p.setBrush(hot && !Theme::Light ? QBrush(QColor(255, 255, 255)) : prog);   // белая ручка на светлом не видна
         const qreal kh = hot ? 18 : 14, kw = hot ? 6 : 4;
         p.drawRoundedRect(QRectF(xEnd - kw / 2, cy - kh / 2, kw, kh), kw / 2, kw / 2);
 

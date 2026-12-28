@@ -2,6 +2,8 @@
 
 Free code signing for StartMenu is provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
 
+**Status:** releases are not signed yet. This policy takes effect once SignPath Foundation accepts the project.
+
 ## What is signed
 
 Only release builds of `StartMenu.exe` and the installer `StartMenu-<version>.exe`, built by the public GitHub Actions workflow
@@ -18,7 +20,17 @@ Nothing built on a personal computer is signed.
 ## Privacy
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it, with one exception:
-once a day it asks the GitHub API (`api.github.com`) for the number of the latest StartMenu release, so it can offer an update.
-No personal data is sent. The check can be turned off in **Settings → Backups and updates**.
+at most once every 30 minutes it asks the GitHub API (`api.github.com`) for the list of StartMenu releases, so it can offer an update.
+No personal data is sent. The check can be turned off in the settings: **Check for updates**.
 
-Website icons for tiles that link to websites are downloaded from those websites only when the user pins such a link.
+Requests that happen only after the user turns on or uses the feature:
+
+- **Installing an update:** the installer is downloaded from GitHub.
+- **Pinned websites:** the icon is downloaded from the website itself.
+- **Weather and city search:** the city name or its coordinates are sent to `open-meteo.com`.
+- **Linked calendar:** the calendar file is requested from the address the user entered.
+- **AI limits:** after a separate confirmation, the sign-in token of Claude Code or Codex already stored on this computer is sent to its own service only (`api.anthropic.com` or `chatgpt.com`) to read the remaining limits.
+
+**Feedback** is written in a web form that opens in the browser. The text, the screenshot and the email address you choose to enter are stored by the form service [Tally](https://tally.so/help/terms-and-privacy) and read by the author. The link also carries where the form was opened from, and the style chosen on the page or the program version.
+
+There is no telemetry. Clipboard history, notes and tasks stay on the computer.

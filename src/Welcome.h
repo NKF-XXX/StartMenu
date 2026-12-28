@@ -1,58 +1,84 @@
 #pragma once
+#include <QHash>
+#include <QIcon>
 #include <QImage>
 #include <QList>
+#include <QPointer>
 #include <QWidget>
 
 #include "Config.h"
+#include "WelcomeApply.h"
 
-class QStackedWidget;
 class QListWidget;
-class QLineEdit;
-class QCheckBox;
-class QLabel;
 class QPushButton;
-class StyleCard;
+class QVBoxLayout;
+class QComboBox;
+class WizardScene;
 
-// Мастер первого запуска (StartMenu.exe --welcome; трей открывает его сам, если настроек ещё нет):
-// 1) выбрать стиль по живым превью (+ заливка плиток), 2) выбрать приложения или начать с пустого меню,
-// 3) подсказки и «Открыть меню».
+// Что показать на картинке меню вместо примера: отмеченные программы и место под закреплённые из «Пуска»
+struct PreviewApps
+{
+    QList<Item> apps;
+    QHash<QString, QIcon> icons;    // путь → значок
+    bool pins = false;
+};
+
+// Мастер первого запуска (StartMenu.exe --welcome; трей открывает его сам, если настроек ещё нет).
+// Первый запуск: «С чего начать?» (три набора) или пять шагов. Повторный (настройки уже есть): сразу шаги
+// с текущим выбором. До «Готово»/«Открыть меню» ничего не пишется: всё лежит в m_now.
 class WelcomeWindow : public QWidget
 {
     Q_OBJECT
 public:
-    explicit WelcomeWindow(int skin = -1, bool fill = false, bool labels = true); // skin/fill/labels — сохранить выбор при смене языка
+    WelcomeWindow(); // настройки уже прочитаны вызывающим
 
-    // Превью стиля: то же рисование, что и в меню, только с плитками-заглушками.
-    static QImage renderPreview(int skin, bool fill, bool labels, qreal dpr);
+    // Превью меню: то же рисование, что и в меню, только с плитками-заглушками.
+    static QImage renderPreview(int skin, bool fill, bool labels, int theme, qreal dpr, bool strip = true, bool clipboard = true,
+                                const PreviewApps* own = nullptr);
+    // strip — полоска плеера у поиска (виджет «Плеер» её заменяет), clipboard — кнопка буфера слева
     // Для проверки без показа: сохранить страницы мастера в PNG.
-    void saveShots(const QString& dir);
+    void saveShots(const QString& dir, QSize size);
 
 private:
-    QWidget* buildStylePage();
-    QWidget* buildAppsPage();
-    QWidget* buildDonePage();
-    void refreshPreviews();
-    void selectStyle(int skin);
-    void goTo(int page);
+    enum Page { Start, Style, Apps, Widgets, Panel, Done };
+
+    void showPage(Page page);
+    void rebuild();                  // страница строится заново: смена шага, языка, темы, стиля
+    void restyle();                  // цвета окна — из выбранной темы
+    QWidget* buildStart();
+    QWidget* buildStep();
+    void buildStyle(QVBoxLayout* v);
+    void buildApps(QVBoxLayout* v);
+    void buildWidgets(QVBoxLayout* v);
+    void buildPanel(QVBoxLayout* v);
+    void buildDone(QVBoxLayout* v);
+    QWidget* themeSwitch(bool enabled);
+    QComboBox* languageBox();
+    void skipStep();                 // шаг остаётся как был
     void loadApps();
+    void fillApps();
     void loadSomeIcons();
-    void setRecommended();
+    void checkPopular();
+    QList<Item> chosenApps() const;
+    void updatePreviewApps();        // картинка шагов показывает выбранное, а не пример
     void finish(bool openMenu);
+    void giveBack();                 // «Вернуть как было»: меню и панель Windows, мастер закрывается
 
-    QStackedWidget* m_pages = nullptr;
-    QList<StyleCard*> m_cards;
-    QCheckBox* m_fill = nullptr;
-    QCheckBox* m_labels = nullptr;        // подписи под плитками (по умолчанию да)
-    int m_skin = 1;
+    Wizard::Choice m_was, m_now;
+    bool m_again = false;
+    Page m_page = Start;
+    bool m_fromStart = false;        // на шаги пришли с первой страницы — «Назад» с первого шага ведёт на неё
+    QWidget* m_body = nullptr;
+    QVBoxLayout* m_root = nullptr;
+    QPushButton* m_primary = nullptr;
+    QPointer<WizardScene> m_scene;
 
-    QListWidget* m_apps = nullptr;
-    QLineEdit* m_filter = nullptr;
-    QCheckBox* m_start11 = nullptr;
-    QCheckBox* m_clipboard = nullptr;     // включить историю буфера обмена (по умолчанию нет)
-    QCheckBox* m_windowsPins = nullptr;   // перенести закреплённое в «Пуске» Windows
-    QLabel* m_count = nullptr;
-    QLabel* m_final = nullptr;       // превью выбранного стиля на последней странице
     QList<Item> m_allApps;
-    int m_iconNext = 0;              // иконки списка грузятся порциями, чтобы окно не подвисало
+    QStringList m_checked;           // отмеченные программы (пути)
+    QStringList m_popular;           // что отмечено по умолчанию
+    QStringList m_pinned;            // уже в меню — показываем отмеченными и серыми
+    QHash<QString, QIcon> m_icons;
+    QPointer<QListWidget> m_list;
+    int m_iconNext = 0;
     bool m_saved = false;
 };

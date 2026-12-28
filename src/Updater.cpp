@@ -1,4 +1,6 @@
 #include "Updater.h"
+#include "Lang.h"
+#include "PlayBox.h"
 #include "Settings.h"
 
 #include <QCoreApplication>
@@ -55,6 +57,8 @@ void writeState(const QJsonObject& o)
 // Скачать файл (urlmon — без отдельных сетевых библиотек Qt). Путь к временному файлу или пусто.
 bool download(const QString& url, const QString& to)
 {
+    if (PlayBox::active())   // песочница в сеть не ходит
+        return false;
     const HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const HRESULT hr = URLDownloadToFileW(nullptr, reinterpret_cast<LPCWSTR>(url.utf16()),
                                           reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(to).utf16()), 0, nullptr);
@@ -80,14 +84,23 @@ QVersionNumber parse(QString v)
 
 namespace Updater
 {
+static Info infoFrom(const QJsonObject& o)
+{
+    const auto s = [&o](const char* k) { return o.value(QLatin1String(k)).toString(); };
+    return {s("version"), s("page"), s("installer"), s("sha256"), QDateTime::fromString(s("published"), Qt::ISODate).toLocalTime().date(), s("notes")};
+}
+
 QString currentVersion()
 {
     return QStringLiteral(APP_VERSION);
 }
 
-QString issuesUrl()
+QString feedbackUrl()
 {
-    return QStringLiteral("https://github.com/%1/issues/new/choose").arg(QLatin1String(kRepo));
+    // info читает владелец в ответах формы: версия и стиль, ничего личного
+    static const char* styles[] = {"Classic", "Studio", "Bento", "Fluent", "Glass"};
+    return QStringLiteral("https://nkf-xxx.github.io/StartMenu/feedback.html?lang=%1&info=%2-%3")
+        .arg(Lang::current(), currentVersion(), QLatin1String(styles[qBound(0, Settings::get().skin, 4)]));
 }
 
 std::optional<Info> available()
@@ -105,10 +118,15 @@ std::optional<Info> available()
         const QJsonObject o = readState();
         const QString v = o.value(QStringLiteral("version")).toString();
         if (!v.isEmpty() && parse(v) > parse(currentVersion()))
-            cached = Info{v, o.value(QStringLiteral("page")).toString(), o.value(QStringLiteral("installer")).toString(),
-                          o.value(QStringLiteral("sha256")).toString()};
+            cached = infoFrom(o);
     }
     return cached;
+}
+
+std::optional<Info> release(const QString& version)
+{
+    const Info i = infoFrom(readState());
+    return i.version == version ? std::optional<Info>(i) : std::nullopt;
 }
 
 std::optional<Info> visible()
@@ -170,6 +188,8 @@ void check(bool force, std::function<void(bool)> done)
         {
             state["version"] = tag.startsWith(QLatin1Char('v'), Qt::CaseInsensitive) ? tag.mid(1) : tag;
             state["page"] = rel.value(QStringLiteral("html_url")).toString();
+            state["published"] = rel.value(QStringLiteral("published_at")).toString();
+            state["notes"] = rel.value(QStringLiteral("body")).toString().left(40000);
             for (const auto& a : rel.value(QStringLiteral("assets")).toArray())
             {
                 const QJsonObject ao = a.toObject();

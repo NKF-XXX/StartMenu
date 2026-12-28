@@ -118,7 +118,7 @@ void fillConfig()
     {
         Item it = Config::itemFromUrl(QString::fromLatin1(s[0]));
         it.icon = QStringLiteral("demo:") + QLatin1String(s[1]); // значок-заглушка вместо скачивания с сайта
-        links.tiles().append({it, TileSize::Medium, false, {}});
+        links.tiles().append({it, TileSize::Medium, false});
     }
     home.groups.append(links);
     cfg.layouts().append(home);

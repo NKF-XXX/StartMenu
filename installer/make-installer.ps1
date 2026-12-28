@@ -32,8 +32,9 @@ function Sign-File([string]$file) {
 }
 
 # 1. Программа и Qt (только то, что реально нужно)
-foreach ($f in 'StartMenu.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll') { Copy-Item (Join-Path $build $f) $stage }
+foreach ($f in 'StartMenu.exe', 'StartMenuHook.exe', 'Qt6Core.dll', 'Qt6Gui.dll', 'Qt6Widgets.dll') { Copy-Item (Join-Path $build $f) $stage }
 Sign-File (Join-Path $stage 'StartMenu.exe')
+Sign-File (Join-Path $stage 'StartMenuHook.exe')   # помощник хуков Claude Code
 Copy-Item (Join-Path $build 'platforms\qwindows.dll') (Join-Path $stage 'platforms')
 # Форматы картинок для своих картинок на плитках (JPG/WebP/GIF), обложек в плеере и иконок сайтов (ICO)
 New-Item -ItemType Directory -Force (Join-Path $stage 'imageformats') | Out-Null
@@ -91,7 +92,7 @@ DisplayLicense=
 FinishMessage=
 TargetName=$target
 FriendlyName=StartMenu $Version
-AppLaunched=cmd /c install.cmd
+AppLaunched=cmd /c .\install.cmd
 PostInstallCmd=<None>
 AdminQuietInstCmd=
 UserQuietInstCmd=

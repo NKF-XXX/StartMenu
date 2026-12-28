@@ -17,6 +17,7 @@
 #include <QSettings>
 
 #include <windows.h>
+#include <shlobj.h>
 
 namespace
 {
@@ -36,7 +37,7 @@ namespace
                 for (const Tab& tab : g.tabs)
                     for (const Tile& t : tab.tiles)
                     {
-                        if (norm(t.item.path) == key)
+                        if (!t.isWidget() && norm(t.item.path) == key)
                             return true;
                         for (const Item& c : t.children)
                             if (norm(c.path) == key)
@@ -67,10 +68,10 @@ namespace
         for (Tab& tab : g.tabs)
             if (isPinnedGroup(tab.title))
             {
-                tab.tiles.append({item, TileSize::Medium, false, {}});
+                tab.tiles.append({item, TileSize::Medium, false});
                 return;
             }
-        g.tiles().append({item, TileSize::Medium, false, {}});
+        g.tiles().append({item, TileSize::Medium, false});
     }
 
     void addTile(const QString& path)
@@ -108,7 +109,7 @@ namespace
                     for (int i = int(tab.tiles.size()) - 1; i >= 0; --i)
                     {
                         Tile& t = tab.tiles[i];
-                        if (!t.isFolder && norm(t.item.path) == key)
+                        if (!t.isFolder && !t.isWidget() && norm(t.item.path) == key)
                         {
                             tab.tiles.removeAt(i);
                             ++removed;
@@ -123,6 +124,8 @@ namespace
     // Куда пишем пункт контекстного меню: все файлы и папки.
     const char* kVerbRoots[] = {"HKEY_CURRENT_USER\\Software\\Classes\\*\\shell\\StartMenu.App.Pin",
                                 "HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\StartMenu.App.Pin"};
+    const char* kFileRoots[] = {"HKEY_CURRENT_USER\\Software\\Classes\\*\\shell\\StartMenu.App.Work",
+                                "HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\StartMenu.App.Work"};
 }
 
 namespace PinSync
@@ -356,10 +359,16 @@ bool explorerVerbInstalled()
     return QSettings(QString::fromLatin1(kVerbRoots[0]), QSettings::NativeFormat).contains(QStringLiteral("MUIVerb"));
 }
 
-void setExplorerVerb(bool on)
+namespace
+{
+constexpr int kMenuIcon = 210; // номер значка в app.rc
+
+void setVerb(const char* const (&roots)[2], const QString& title, const QString& arg, bool many, bool on)
 {
     const QString exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-    for (const char* root : kVerbRoots)
+    const QString icon = QStringLiteral("%1,-%2").arg(exe).arg(kMenuIcon); // без кавычек — иначе Проводник не находит иконку
+    bool newIcon = false;
+    for (const char* root : roots)
     {
         QSettings key(QString::fromLatin1(root), QSettings::NativeFormat);
         if (!on)
@@ -367,9 +376,24 @@ void setExplorerVerb(bool on)
             key.remove(QString()); // весь ключ вместе с command
             continue;
         }
-        key.setValue(QStringLiteral("MUIVerb"), TXT("Закрепить в StartMenu"));
-        key.setValue(QStringLiteral("Icon"), QStringLiteral("%1,0").arg(exe)); // без кавычек — иначе Проводник не находит иконку
-        key.setValue(QStringLiteral("command/."), QStringLiteral("\"%1\" --pin \"%2\"").arg(exe, QStringLiteral("%1")));
+        key.setValue(QStringLiteral("MUIVerb"), title);
+        newIcon = newIcon || key.value(QStringLiteral("Icon")).toString() != icon;
+        key.setValue(QStringLiteral("Icon"), icon);
+        if (many)
+            key.setValue(QStringLiteral("MultiSelectModel"), QStringLiteral("Player")); // без этого пункт пропадает, когда выделено больше 15 файлов
+        key.setValue(QStringLiteral("command/."), QStringLiteral("\"%1\" %2 \"%3\"").arg(exe, arg, QStringLiteral("%1")));
     }
+    if (newIcon) // Проводник перечитает значки
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
 }
+}
+
+void setExplorerVerb(bool on) { setVerb(kVerbRoots, TXT("Закрепить в StartMenu"), QStringLiteral("--pin"), false, on); }
+
+bool fileVerbInstalled()
+{
+    return QSettings(QString::fromLatin1(kFileRoots[0]), QSettings::NativeFormat).contains(QStringLiteral("MUIVerb"));
+}
+
+void setFileVerb(bool on) { setVerb(kFileRoots, TXT("Работа с файлом"), QStringLiteral("--file-work"), true, on); }
 }

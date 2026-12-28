@@ -3,10 +3,12 @@
 #include <QImage>
 #include <QWidget>
 #include <memory>
+#include "AudioControl.h"
+#include "Glide.h"
+#include "HoverFade.h"
 
 namespace Media { class Watcher; struct State; enum class Command; }
 class QTimer;
-struct IAudioMeterInformation;
 
 // Плеер: что сейчас играет в Windows (Spotify, браузер и т.п.) через системные медиа-кнопки.
 // Два вида одного и того же виджета:
@@ -23,7 +25,26 @@ public:
     bool hasMedia() const;    // есть что показать (играет/на паузе, не скрыт крестиком, плеер включён)
     bool wantsPanel() const;  // в настройках выбран большой плеер над меню
     void setPanel(bool panel);
+    // Плеер внутри виджета «Плеер» (src/widgets/PlayerWidget): 0 — нет (строка поиска или панель над меню),
+    // 1 — компактная строка, 2 — карточка с большой обложкой. Вид выбирает виджет по своему размеру; настройка
+    // «mediaPlayer» в виджете не учитывается, а нажатия на пустых местах уходят виджету (перетаскивание).
+    void setWidgetLayout(int kind);
+    int widgetLayout() const { return m_widgetKind; }
+    QString nowPlaying() const { return !hasMedia() ? QString() : m_artist.isEmpty() ? m_title : m_artist + QStringLiteral(" — ") + m_title; }
+    QString trackTitle() const { return m_title; }
+    QString trackArtist() const { return m_artist; }
+    // Для квадратика свёрнутого виджета
+    QImage cover() const { return !hasMedia() ? QImage() : m_art.isNull() ? m_appIcon : m_art; }
+    bool isPlaying() const { return m_playing; }
+    // Для --selftest-menu: подставить состояние плеера и узнать, где переход смены трека
+    void applyForTest(const Media::State& s) { apply(s); }
+    qreal trackFade() const { return m_trk; }
+    void saveLight(); // записать силу подсветки и отсвета после ползунков правого клика
+    bool light(QColor& a, QColor& b) const; // играет — какими цветами он светит (как подсветка плеера)
+    qreal progress() const { return m_durationMs > 0 ? qreal(position()) / qreal(m_durationMs) : -1; }
+    void playPause();
     void refresh();           // перечитать (при открытии меню)
+    void setAsleep(bool on);         // окно закрыто другим окном: волна и время стоят
     void setWindowShown(bool shown); // меню показано/спрятано — спрятанному не нужны частые обновления позиции
 
 signals:
@@ -52,11 +73,28 @@ private:
     void updateAnimTimer();
     void command(Media::Command c, qint64 ms = 0); // команда плееру (в демо-режиме плеера нет — ничего)
 
+    // Что сейчас видно на большой панели — отсюда начинается переход на новый трек
+    struct Track
+    {
+        QImage art, artBlur, appIcon, appSoft;
+        QColor appPlate, tint, glowA, glowB;
+        QString title, artist;
+        qreal textAlpha = 1;
+    };
+    Track shownTrack() const;
+    void playerColors(QColor& tint, QColor& glowA, QColor& glowB) const; // цвета текущего трека
+    void endTrackFade();
+    void repaintPart(int part);
+    void resetHover();
+
     std::unique_ptr<Media::Watcher> m_watcher;
     QTimer* m_tick = nullptr;              // перерисовка времени, пока играет
+    bool m_asleep = false;
     QTimer* m_anim = nullptr;              // волна (~30 кадров/с, только панель)
-    IAudioMeterInformation* m_meter = nullptr;
+    Audio::PlaybackMeter m_meter;          // уровень звука: устройства вывода и играющие сессии
+    Audio::BeatGain m_gain;
     bool m_panel = false;
+    int m_widgetKind = 0;
     bool m_present = false, m_dismissed = false;
     QString m_title, m_artist, m_key;
     bool m_sawPause = false; // после ✕ музыка уже стояла на паузе — следующее «играет» снова покажет плеер
@@ -73,4 +111,16 @@ private:
     qreal m_env = 0, m_glow = 0;           // огибающая громкости (быстро растёт, медленно спадает) и яркость подсветки
     QColor m_glowA, m_glowB;               // цвета подсветки из обложки
     int m_hover = -1, m_pressed = -1;
+    QTimer* m_lightSave = nullptr;
+    Track m_from;                           // прошлый трек, пока идёт переход
+    qreal m_trk = 1;                        // 0…1; 1 — перехода нет
+    FrameTicker m_trkTick{this, [this](double ms) {
+        m_trk = qMin(1.0, m_trk + ms / 220.0);   // как на панели задач
+        if (m_trk >= 1)
+            m_from = {};
+        update();
+        return m_trk < 1;
+    }};
+    HoverFade m_hoverFade{this, [this](int part) { repaintPart(part); }};
+    HoverFade m_pressFade{this, [this](int part) { repaintPart(part); }, HoverFade::PressInMs, HoverFade::PressOutMs, true};
 };

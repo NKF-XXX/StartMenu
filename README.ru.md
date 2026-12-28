@@ -1,144 +1,146 @@
 <div align="center">
 
-<img src="docs/images/ru/banner.png" alt="StartMenu — привычные плитки Windows 10 в Windows 11" width="100%">
+<img src="docs/images/logo.png" alt="" width="96">
+
+# StartMenu
+
+Меню «Пуск» с плитками и своя панель задач для Windows 11. Бесплатно, с открытым кодом.
 
 [English](README.md) · **Русский**
 
-[![Скачать](https://img.shields.io/badge/⬇_Скачать-StartMenu_для_Windows_11-4C8DFF?style=for-the-badge)](https://github.com/NKF-XXX/StartMenu/releases/latest)
+**[Скачать](https://github.com/NKF-XXX/StartMenu/releases)** · **[Попробовать в браузере](https://nkf-xxx.github.io/StartMenu/?lang=ru)** · [Сообщить об ошибке или идее](https://nkf-xxx.github.io/StartMenu/feedback.html?lang=ru&info=readme)
 
-[![Последний релиз](https://img.shields.io/github/v/release/NKF-XXX/StartMenu?color=8A6BFF&label=релиз)](https://github.com/NKF-XXX/StartMenu/releases/latest)
-[![Загрузки](https://img.shields.io/github/downloads/NKF-XXX/StartMenu/total?color=4C8DFF&label=загрузки)](https://github.com/NKF-XXX/StartMenu/releases)
-[![Лицензия](https://img.shields.io/github/license/NKF-XXX/StartMenu?color=22C55E&label=лицензия)](LICENSE)
-[![Windows 11](https://img.shields.io/badge/Windows-11-0078D4?logo=windows11&logoColor=white)](#-установка-за-1-минуту)
-[![Qt 6.8](https://img.shields.io/badge/Qt-6.8-41CD52?logo=qt&logoColor=white)](https://www.qt.io/)
-[![Сделано с Claude Code](https://img.shields.io/badge/Сделано_с-Claude_Code-D97757?logo=claude&logoColor=white)](#-сделано-с-помощью-ии)
-
-<img src="docs/images/ru/hero.png" alt="StartMenu в Windows 11" width="100%">
-
-**Группы · папки · 4 размера плиток · мгновенный поиск**<br>
-Не патчит Windows · без прав администратора · без рекламы · бесплатно навсегда
+[![Выпуск](https://img.shields.io/github/v/release/NKF-XXX/StartMenu?include_prereleases&label=выпуск)](https://github.com/NKF-XXX/StartMenu/releases)
+[![Лицензия](https://img.shields.io/github/license/NKF-XXX/StartMenu?label=лицензия)](LICENSE)
 
 </div>
 
-## 🎨 Четыре стиля
+<img src="docs/images/2.0/desk.webp" alt="StartMenu на настоящем рабочем столе: плитки, плеер и сплошная панель поверх обоев">
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/ru/style-classic.png" alt="Классический"><p align="center"><b>Классический</b></p></td>
-    <td width="50%"><img src="docs/images/ru/style-studio.png" alt="Studio"><p align="center"><b>Studio</b></p></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/ru/style-bento.png" alt="Bento"><p align="center"><b>Bento</b></p></td>
-    <td width="50%"><img src="docs/images/ru/style-fluent.png" alt="Fluent"><p align="center"><b>Fluent</b></p></td>
-  </tr>
-</table>
+<sub>Настоящий рабочий стол, на котором программой пользуются каждый день: стиль Studio, непрозрачность 0 % с размытием, сплошная панель. Трек, города и другое личное размыто.</sub>
 
-## 🧩 По-вашему
+На [странице проекта](https://nkf-xxx.github.io/StartMenu/?lang=ru) есть действующая модель меню и панели: смените стиль и непрозрачность, подвигайте островки и решите, нужна ли вам сама программа.
 
-С подписями или только иконки, стекло или сплошной фон — цвета, скругления и размер тоже ваши.
+## Что умеет
 
-<img src="docs/images/ru/variants.png" alt="С подписями и без, поверх обоев и на сплошном фоне" width="100%">
+**Меню «Пуск».** Плитки четырёх размеров, группы, папки и слои. Нажмите <kbd>Win</kbd> и печатайте: найдутся программы, параметры Windows, файлы и открытые окна. То же поле считает, переводит единицы и понимает текст в неверной раскладке. Щёлкните по пустому полю — под ним последние шесть запросов; они хранятся только на этом компьютере, и это можно выключить. *Сцена* — одна плитка, которая открывает набор программ и расставляет их окна.
 
-Тёмная или светлая тема — или как в Windows, автоматически:
+**Панель задач (по желанию).** Заменяет панель Windows, пока StartMenu работает. Стоит у любого края экрана, умеет прятаться. Собрана из островков: программы, трей, часы, плеер, звук, таймер, заметки, скорость интернета и другие. Добавьте нужные и перетащите на место. Можно написать свой островок: папка с `island.json` и, если нужно, сценарием.
 
-<img src="docs/images/ru/themes.png" alt="Тёмная и светлая тема" width="100%">
+<img src="docs/images/2.0/bars_ru.webp" alt="Островки, сплошная полоса и одна плашка">
 
-## 🎵 Плеер
+<sub>Одна панель, три вида: островки, сплошная полоса, одна плашка.</sub>
 
-Всё, что играет в Windows, — отдельной панелью над меню, с перемоткой и подсветкой в ритм.
+**Несколько мониторов (новое, на двух настоящих экранах ещё не проверено).** На другом мониторе может стоять копия основной панели без трея, только «Пуск» или свой набор островков. По умолчанию там остаётся панель Windows. Если у вас два монитора, [напишите, как работает](https://nkf-xxx.github.io/StartMenu/feedback.html?lang=ru&info=readme).
 
-<img src="docs/images/ru/player.png" alt="Большой плеер над меню" width="100%">
+**Виджеты.** Часы и календарь с делами, плеер, микшер громкости, монитор системы, погода, заметки, таймер, история буфера обмена, полка для файлов, «Сколько осталось», электричество, лимиты ИИ. Стоят рядом с меню, внутри него или на рабочем столе.
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/ru/clipboard.png" alt="История буфера обмена"><p align="center"><b>📎 История буфера обмена</b></p></td>
-    <td width="50%"><img src="docs/images/ru/settings.png" alt="Настройки"><p align="center"><b>⚙️ Любая мелочь — в настройках</b></p></td>
-  </tr>
-</table>
+<img src="docs/images/2.0/widgets_ru.webp" alt="Виджеты рядом с меню">
 
-<p align="center">
-🔎 Поиск приложений, параметров и файлов &nbsp;·&nbsp; 🧮 Калькулятор &nbsp;·&nbsp; ⌨️ Понимает неверную раскладку &nbsp;·&nbsp; 📑 Слои<br>
-🔊 Громкость и устройство вывода &nbsp;·&nbsp; 📊 Монитор системы &nbsp;·&nbsp; 🌐 Ссылки на сайты &nbsp;·&nbsp; 📌 Закрепление из Проводника &nbsp;·&nbsp; 🎮 Поверх игр
-</p>
+<sub>Виджеты стоят рядом с меню: монитор системы, часы и календарь.</sub>
 
-## 📦 Установка за 1 минуту
+**Вид.** Пять стилей (Классический, Studio, Bento, Fluent, Стекло), тёмная и светлая темы, непрозрачность фона от 0 до 100 %, плитки с подписями или без. **Лучше всего проработан Studio**; в остальных стилях возможны огрехи, и [сообщения о них](https://nkf-xxx.github.io/StartMenu/feedback.html?lang=ru&info=readme) помогают.
 
-<img src="docs/images/ru/install.png" alt="Скачать, разрешить в SmartScreen, выбрать стиль" width="100%">
+<img src="docs/images/2.0/menu_ru.webp" alt="Стиль Studio, светлая тема">
 
-Остальное сделает мастер первого запуска:
+<sub>Тот же Studio в светлой теме. Папки выдуманы.</sub>
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/images/ru/wizard-1.png" alt="Шаг 1: язык и стиль"></td>
-    <td width="33%"><img src="docs/images/ru/wizard-2.png" alt="Шаг 2: приложения и закреплённое в Windows"></td>
-    <td width="33%"><img src="docs/images/ru/wizard-3.png" alt="Шаг 3: подсказки"></td>
-  </tr>
-</table>
-
-**Требования:** Windows 11, 64-бит.
-
-## ❓ Вопросы и ответы
+<table><tr><td width="33%"><img src="docs/images/2.0/clear_ru.webp" alt="Непрозрачность 0 % с размытием"><br>Непрозрачность 0 % с размытием</td><td width="33%"><img src="docs/images/2.0/nolab_ru.webp" alt="Плитки без подписей"><br>Плитки без подписей</td><td width="33%"><img src="docs/images/2.0/strip_ru.webp" alt="Сплошная панель"><br>Сплошная панель</td></tr></table>
 
 <details>
-<summary><b>Как открыть родной «Пуск»?</b></summary>
+<summary>Остальные четыре стиля</summary>
+<br>
 
-`Ctrl+Esc`. Все сочетания `Win+…` работают как обычно. Выключить StartMenu на время: значок в трее → «Выход».
+<table><tr><td width="50%"><img src="docs/images/2.0/style_classic_ru.webp" alt="Классический"><br>Классический</td><td width="50%"><img src="docs/images/2.0/style_bento_ru.webp" alt="Bento"><br>Bento</td></tr><tr><td width="50%"><img src="docs/images/2.0/style_fluent_ru.webp" alt="Fluent"><br>Fluent</td><td width="50%"><img src="docs/images/2.0/style_glass_ru.webp" alt="Стекло"><br>Стекло</td></tr></table>
+
 </details>
 
-<details>
-<summary><b>Как удалить?</b></summary>
+**Свои значки.** Правый щелчок по плитке или значку на панели → «Сменить значок…», подойдёт PNG, JPG, ICO или GIF. Значок сменится сразу и в меню, и на панели. Вернуть прежний — «Вернуть обычный значок».
 
-«Параметры → Приложения → Установленные приложения → StartMenu → Удалить». Родной «Пуск» сразу возвращается.
+**Живые значки.** Гифка крутится в меню, пока оно открыто, и на панели. В «Анимациях» можно выбрать, когда: всегда, под курсором или никогда, отдельно для меню и для панели. Гифка длиннее 10 секунд обрежется.
+
+**Анимации.** Значок под курсором плавно растёт, размер и скорость меняются. Все анимации в одном разделе, их можно выключить разом.
+
+**Обновления.** Когда выйдет новая версия, щёлкните по номеру версии: дата выпуска, что нового и кнопка «Обновить».
+
+**Настройки.** Поиск обычными словами, список всего, что вы изменили, и отмена после сброса.
+
+<img src="docs/images/2.0/settings_ru.webp" alt="Окно настроек" width="720">
+
+**12 языков.** Русский, English, Українська, Deutsch, Français, Español, Italiano, Português, Polski, Türkçe, 中文, 日本語.
+
+## Установка
+
+**Требования:** Windows 11, 64-бит. Проверено на версии 26H2, на одном компьютере. На других версиях Windows 11 должно работать, но не проверялось.
+
+1. Скачайте `StartMenu-<версия>.exe` со страницы [Releases](https://github.com/NKF-XXX/StartMenu/releases).
+2. Запустите. **Установщик пока не подписан**, поэтому Windows может показать окно «Система Windows защитила ваш компьютер». Если файл скачан из этого репозитория, нажмите **Подробнее → Выполнить в любом случае**. Не хотите — [соберите из исходников](#сборка-из-исходников).
+3. Выберите **Только меню** или **Меню и панель**. Вид, программы и виджеты настраиваются на следующих шагах.
+
+<img src="docs/images/2.0/wizard_ru.webp" alt="Первая страница мастера" width="720">
+
+Программа ставится только для вас, в `%LOCALAPPDATA%\Programs\StartMenu`, без прав администратора. Один раз их попросят две необязательные функции: меню поверх окон администратора и быстрый запуск при входе.
+
+[Политика подписи кода (Code signing policy)](docs/CODE_SIGNING.md)
+
+## Полезно знать
+
+<details>
+<summary><b>Как вернуть родные «Пуск» и панель?</b></summary>
+
+Родной «Пуск» всегда открывается по <kbd>Ctrl</kbd>+<kbd>Esc</kbd>. Не понравится — кнопка «Настройки → Запуск и игры → Вернуть как было» вернёт «Пуск» и панель Windows. Плитки сохранятся.
+
+Чтобы закрыть StartMenu и вернуть панель Windows, щёлкните правой кнопкой по значку StartMenu и выберите **Выйти**. Если что-то зависло, <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> освобождает клавишу Win и закрывает StartMenu.
+
+Удалить: «Параметры → Приложения → Установленные приложения → StartMenu → Удалить».
 </details>
 
 <details>
 <summary><b>Сколько памяти занимает?</b></summary>
 
-~6 МБ в трее. С «Держать меню наготове» — ~12–25 МБ, и меню открывается мгновенно.
+Около 70 МБ всего (собственная память четырёх процессов) с включённой панелью и меню наготове. Замер на одном компьютере, декабрь 2026. Зависит от ваших виджетов и островков.
 </details>
 
 <details>
-<summary><b>Почему ругается SmartScreen? Это безопасно?</b></summary>
+<summary><b>Что программа отправляет в сеть?</b></summary>
 
-Установщик пока не подписан. StartMenu не требует прав администратора, ставится в папку пользователя (`%LOCALAPPDATA%\Programs\…`) и не трогает системные файлы. Код открыт.
+Телеметрии, учётных записей и рекламы нет. Вот все запросы, которые StartMenu делает сама:
+
+| Когда | Куда | Что отправляется |
+|---|---|---|
+| Проверка обновлений, включена сразу, не чаще раза в 30 минут | `api.github.com` | Запрос списка выпусков. Выключается в настройках |
+| Установка обновления | GitHub | Запрос установщика |
+| Вы закрепили сайт | Сам этот сайт | Запрос его значка |
+| Вы включили погоду или ищете город | `open-meteo.com` | Название города или его координаты |
+| Вы подключили календарь | Адрес, который вы ввели | Запрос файла календаря |
+| Вы включили лимиты ИИ и разрешили это | `api.anthropic.com`, `chatgpt.com` | Токен входа Claude Code или Codex, который уже лежит на компьютере, — только своему сервису |
+
+Поиск в интернете открывает ваш браузер. Форма отзыва («О программе и язык» → «Написать» или меню значка у часов) тоже открывается в браузере и только по нажатию: в ссылке уходят версия, стиль меню и язык. Регистрация не нужна. История буфера обмена, заметки и дела остаются на компьютере.
 </details>
 
 <details>
-<summary><b>Программа что-то отправляет?</b></summary>
+<summary><b>Как перенести всё на другой компьютер?</b></summary>
 
-Нет телеметрии и аккаунтов. Единственный запрос — иконка сайта для ссылки, которую вы добавили.
+В настройках сохраните всё в файл и откройте его на другом компьютере. В файле меню, вид, панель и виджеты, без личного вроде ссылки на календарь. Свои значки в файл пока не входят.
 </details>
 
-<details>
-<summary><b>Как перенести раскладку на другой ПК?</b></summary>
+## Как это сделано
 
-Значок в трее → «Открыть папку с настройками» → скопируйте `items.json` (плитки) и `settings.json` (внешний вид).
-</details>
+Весь код написал ИИ-ассистент [Claude Code](https://claude.com/claude-code). Ставит задачи и проверяет человек, который не является профессиональным программистом. Код открыт, его можно проверить, а если что-то не так — [напишите](https://nkf-xxx.github.io/StartMenu/feedback.html?lang=ru&info=readme).
 
-## 🌍 12 языков
+## Сборка из исходников
 
-English · Русский · Українська · Deutsch · Français · Español · Italiano · Português · Polski · Türkçe · 中文 · 日本語
-
-## 🤖 Сделано с помощью ИИ
-
-StartMenu — это **вайб-кодинг**: весь код написал ИИ-ассистент [Claude Code](https://claude.com/claude-code) от Anthropic, а человек, который не является профессиональным программистом, ставил задачи и проверял результат.
-Каждая функция проверена вручную на настоящем ПК, а код открыт — любой может его изучить. Но, пожалуйста, учитывайте это и [пишите нам](https://github.com/NKF-XXX/StartMenu/issues/new/choose), если что-то работает странно.
-
-## 🛠 Сборка из исходников
-
-Visual Studio 2022 (C++) + Qt 6.8.3 `msvc2022_64` в `C:\Qt`:
+Visual Studio 2022 (C++) и Qt 6.8.3 `msvc2022_64` в `C:\Qt`:
 
 ```bat
 build.cmd
 pwsh -File installer\make-installer.ps1
 ```
 
-Подробнее: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) · [Как помочь проекту](.github/CONTRIBUTING.md) · [Сообщить об ошибке](https://github.com/NKF-XXX/StartMenu/issues/new/choose)
+Подробнее: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) и [как помочь проекту](.github/CONTRIBUTING.md).
 
-## 📄 Лицензия
+## Лицензия
 
-[GPL-3.0](LICENSE) — можно использовать, изучать, распространять и изменять; изменённые версии остаются открытыми.
-
-Если StartMenu вам пригодился — **⭐ поставьте звезду**.
+[GPL-3.0](LICENSE) · [Code signing policy](docs/CODE_SIGNING.md) · [Конфиденциальность](docs/CODE_SIGNING.md#privacy)
 
 <sub>Не связан с Microsoft. Windows — товарный знак Microsoft Corporation.</sub>

@@ -1,9 +1,10 @@
 #pragma once
+#include <QPoint>
 #include <QWidget>
 
-#include "AudioControl.h"
+class MixerView;
 
-// Маленькое окошко «Звук» у кнопки на боковой панели: громкость, «без звука», выбор устройства вывода.
+// Маленькое окошко «Звук» у кнопки на боковой панели: тот же микшер, что и в панели рядом с меню (MixerView).
 class SoundPopup : public QWidget
 {
     Q_OBJECT
@@ -15,25 +16,13 @@ signals:
     void closed();
 
 protected:
-    void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent* e) override;
-    void mouseMoveEvent(QMouseEvent* e) override;
-    void mouseReleaseEvent(QMouseEvent* e) override;
-    void wheelEvent(QWheelEvent* e) override;
-    void keyPressEvent(QKeyEvent* e) override;
     void showEvent(QShowEvent* e) override;
     void hideEvent(QHideEvent* e) override;
 
 private:
-    void reload();
-    QRect muteRect() const;
-    QRect sliderRect() const;
-    QRect deviceRect(int i) const;
-    void setFromX(int x);
+    void place();
 
-    QList<Audio::Device> m_devices;
-    float m_volume = 0;
-    bool m_muted = false;
-    bool m_dragging = false;
-    int m_hover = -1;          // -2 — кнопка «без звука», 0… — устройство
+    MixerView* m_view = nullptr;
+    QPoint m_pos;
 };

@@ -22,6 +22,21 @@ namespace Media
         bool canSeek = false;
     };
 
+    // Кого показывать, если звук отдают несколько программ. Голосовое в Telegram или прослушивание файла в QuickLook
+    // не вытесняют музыку: такие программы видны, только когда других плееров нет, и только пока играют. На паузе — ещё SideKeepSec:
+    // QuickLook после закрытия просмотра не убирает свой трек никогда, а открыть его снова из панели нельзя.
+    struct Source
+    {
+        std::wstring app;              // SourceAppUserModelId
+        bool playing = false;
+        bool current = false;          // её выбрала Windows
+        bool mine = false;             // её показываем сейчас
+        bool fresh = false;            // на паузе, но только что играла: не прячем сразу, чтобы можно было продолжить
+    };
+    constexpr int SideKeepSec = 10;
+    bool sideApp(const std::wstring& app);           // мессенджер, почта или просмотр файлов
+    int pickSource(const std::vector<Source>& list); // номер в списке; -1 — некого
+
     enum class Command { PlayPause, Pause, Next, Previous, Seek };
 
     class Watcher

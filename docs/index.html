@@ -1,275 +1,238 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light" data-skin="studio" data-look="islands">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StartMenu — Windows 10 tiles, back in Windows 11</title>
-<meta name="description" content="Free, open-source tile Start menu for Windows 11: groups, folders, 4 tile sizes, instant search, music player, clipboard history. No admin rights.">
-<meta property="og:title" content="StartMenu — the tile Start menu for Windows 11">
-<meta property="og:description" content="Groups, folders, instant search, music player. Free and open source.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>StartMenu: a tile Start menu and taskbar for Windows 11</title>
+<meta name="description" content="Free, open-source Start menu with tiles and a taskbar made of islands, for Windows 11. Try a working model in the browser.">
+<meta property="og:title" content="StartMenu for Windows 11">
+<meta property="og:description" content="A Start menu and a taskbar you arrange yourself. Free and open source. Try it in the browser.">
+<meta property="og:image" content="https://nkf-xxx.github.io/StartMenu/images/2.0/card.png">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="StartMenu">
 <meta property="og:url" content="https://nkf-xxx.github.io/StartMenu/">
-<meta property="og:image" content="https://nkf-xxx.github.io/StartMenu/images/social-preview.png">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="640">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://nkf-xxx.github.io/StartMenu/images/social-preview.png">
+<meta name="theme-color" content="#e9eff2">
 <link rel="canonical" href="https://nkf-xxx.github.io/StartMenu/">
 <link rel="icon" href="images/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site/style.css">
+<link rel="stylesheet" href="site/stage.css">
 <script>
-  (function () {
-    var t = null;
-    try { t = localStorage.getItem('theme'); } catch (e) {}
-    if (t !== 'light' && t !== 'dark')
-      t = window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', t);
-  })();
+(function () {
+  var d = document.documentElement, s = {}, q = new URLSearchParams(location.search);
+  try { s = { l: localStorage.getItem('lang'), t: localStorage.getItem('theme') }; } catch (e) {}
+  var l = q.get('lang') || s.l || (/^(ru|uk|be|kk)/i.test(navigator.language || '') ? 'ru' : 'en');
+  d.lang = l === 'ru' ? 'ru' : 'en';
+  d.dataset.theme = s.t === 'light' || s.t === 'dark' ? s.t : 'light';
+})();
 </script>
-<style>
-  :root {
-    --bg: #0e0f16; --bg2: #151722; --card: #1a1c28; --line: rgba(255,255,255,.08);
-    --text: #eef0fa; --muted: #a3a9c4; --blue: #4c8dff; --violet: #8a6bff; --orange: #ff7a50;
-    --grad: linear-gradient(135deg, var(--blue), var(--violet));
-    --nav: rgba(14,15,22,.7); --soft: rgba(255,255,255,.03); --soft2: rgba(255,255,255,.04); --kbd: rgba(255,255,255,.06);
-    --shadow: 0 40px 120px rgba(0,0,0,.6); --glow: .45; --boxa: .18;
-    color-scheme: dark;
-  }
-  :root[data-theme="light"] {
-    --bg: #f5f7fc; --bg2: #e9edf8; --card: #ffffff; --line: rgba(24,30,60,.10);
-    --text: #141829; --muted: #565e78; --blue: #3b7bf0; --violet: #7a5bf0;
-    --nav: rgba(245,247,252,.78); --soft: rgba(24,30,60,.04); --soft2: rgba(24,30,60,.05); --kbd: rgba(24,30,60,.06);
-    --shadow: 0 30px 80px rgba(40,50,110,.22); --glow: .28; --boxa: .12;
-    color-scheme: light;
-  }
-  .lt { display: none !important; }
-  :root[data-theme="light"] .lt { display: block !important; }
-  :root[data-theme="light"] .dk { display: none !important; }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 Inter, "Segoe UI", system-ui, sans-serif; overflow-x: hidden; }
-  a { color: inherit; }
-  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
-  .glow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
-  .glow::before, .glow::after { content: ""; position: absolute; width: 60vw; height: 60vw; border-radius: 50%; filter: blur(120px); opacity: var(--glow); }
-  .glow::before { background: var(--blue); top: -30vw; left: -20vw; }
-  .glow::after { background: var(--violet); top: -25vw; right: -25vw; }
-
-  nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(16px); background: var(--nav); border-bottom: 1px solid var(--line); }
-  nav .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
-  .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; text-decoration: none; font-size: 18px; }
-  .brand img { width: 30px; height: 30px; }
-  nav .links { margin-left: auto; margin-right: 4px; display: flex; gap: 20px; font-size: 14px; color: var(--muted); }
-  nav .links a { text-decoration: none; }
-  nav .links a:hover { color: var(--text); }
-  .theme { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--soft2); color: var(--text); display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .15s; }
-  .theme:hover { transform: rotate(18deg) scale(1.06); }
-  .theme svg { width: 20px; height: 20px; }
-  .theme .sun { display: none; }
-  :root[data-theme="light"] .theme .sun { display: block; }
-  :root[data-theme="light"] .theme .moon { display: none; }
-
-  header { position: relative; padding: 88px 0 40px; text-align: center; }
-  header .wrap { position: relative; z-index: 1; }
-  .pill { display: inline-block; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); background: var(--soft); }
-  h1 { font-size: clamp(40px, 7vw, 76px); line-height: 1.05; margin: 22px 0 18px; letter-spacing: -.03em; font-weight: 800; }
-  h1 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .lead { font-size: clamp(17px, 2.2vw, 21px); color: var(--muted); max-width: 680px; margin: 0 auto 32px; }
-  .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
-  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 14px 26px; border-radius: 12px; font-weight: 700; text-decoration: none; border: 1px solid var(--line); background: var(--soft2); color: var(--text); transition: transform .15s, box-shadow .15s; }
-  .btn.primary { background: var(--grad); border: 0; color: #fff; box-shadow: 0 10px 40px rgba(108,124,255,.35); }
-  .btn:hover { transform: translateY(-2px); }
-  .meta { margin-top: 14px; font-size: 13px; color: var(--muted); }
-  .hero-shot { margin: 56px auto 0; max-width: 1120px; position: relative; z-index: 1; }
-  .hero-shot img { width: 100%; border-radius: 18px; box-shadow: var(--shadow); border: 1px solid var(--line); display: block; }
-
-  section { padding: 88px 0; }
-  h2 { font-size: clamp(28px, 4vw, 42px); letter-spacing: -.02em; margin: 0 0 12px; text-align: center; }
-  .sub { color: var(--muted); text-align: center; max-width: 620px; margin: 0 auto 48px; }
-
-  .why { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
-  .card .ic { font-size: 28px; }
-  .card h3 { margin: 10px 0 6px; font-size: 18px; }
-  .card p { margin: 0; color: var(--muted); font-size: 15px; }
-
-  .styles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 20px; }
-  .style img { width: 100%; border-radius: 14px; border: 1px solid var(--line); display: block; }
-  .style b { display: block; margin-top: 12px; font-size: 17px; }
-  .style span { color: var(--muted); font-size: 14px; }
-
-  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 32px; list-style: none; padding: 0; margin: 0; }
-  .features li { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
-  .features li i { font-style: normal; font-size: 22px; }
-  .features li div { color: var(--muted); font-size: 15px; }
-  .features li strong { color: var(--text); display: block; }
-
-  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; counter-reset: s; }
-  .steps .card { position: relative; padding-top: 56px; }
-  .steps .card::before { color: #fff; counter-increment: s; content: counter(s); position: absolute; top: 18px; left: 24px; width: 28px; height: 28px; border-radius: 8px; background: var(--grad); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
-  kbd { font-family: inherit; font-size: 13px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--kbd); color: var(--text); }
-
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; text-align: center; }
-  .stats .num { font-size: 40px; font-weight: 800; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .stats .lbl { color: var(--muted); font-size: 14px; }
-
-  details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-bottom: 10px; }
-  summary { cursor: pointer; font-weight: 600; }
-  details p { color: var(--muted); margin: 10px 0 0; }
-  .faq { max-width: 760px; margin: 0 auto; }
-
-  .final { text-align: center; position: relative; overflow: hidden; }
-  .final .box { background: linear-gradient(135deg, rgba(76,141,255,var(--boxa)), rgba(138,107,255,var(--boxa))); border: 1px solid var(--line); border-radius: 24px; padding: 56px 24px; }
-  footer { padding: 32px 0 48px; color: var(--muted); font-size: 13px; text-align: center; border-top: 1px solid var(--line); }
-  footer a { color: var(--muted); }
-  @media (max-width: 640px) { nav .links a.hide-sm { display: none; } header { padding-top: 56px; } section { padding: 64px 0; } }
-</style>
 </head>
 <body>
+<a class="skip" href="#real" data-ru="К описанию">Skip to description</a><a class="skip" href="#install" data-ru="К установке">Skip to install</a>
 
-<nav>
-  <div class="wrap">
-    <a class="brand" href="#"><img src="images/logo.png" alt="">StartMenu</a>
-    <div class="links">
-      <a class="hide-sm" href="#styles">Styles</a>
-      <a class="hide-sm" href="#features">Features</a>
-      <a href="#install">Install</a>
-      <a href="https://github.com/NKF-XXX/StartMenu">GitHub</a>
+<div class="film" id="film">
+<header class="desk" id="top">
+  <canvas id="wall" aria-hidden="true"></canvas>
+  <div class="wrap hero" id="hero">
+    <div class="intro">
+      <div>
+        <p class="brand"><img src="images/logo.png" alt="" width="28" height="28">StartMenu <span data-ru="для Windows 11">for Windows 11</span></p>
+        <h1 data-ru="Меню «Пуск» с плитками и своя панель задач">A Start menu with tiles and a taskbar of your own</h1>
+        <p class="lead" data-ru="Бесплатная замена стандартным. Всё ниже можно трогать: двигайте плитки и островки.">A free replacement for the standard ones. Everything below works: move the tiles and islands.</p>
+        <p class="acts">
+          <a class="btn main" href="https://github.com/NKF-XXX/StartMenu/releases" data-ru="Скачать">Download</a>
+          <a class="btn" href="#install" data-ru="Как поставить">How to install</a>
+        </p>
+        <p class="under" data-ru="Файл .exe со страницы выпусков GitHub. Пока без подписи, Windows переспросит.">An .exe from the GitHub releases page. Not signed yet, so Windows will ask.</p>
+        <ul class="facts0"><li data-ru="<b>0 ₽</b> и без рекламы"><b>$0</b>, no ads</li><li data-ru="<b>≈ 70 МБ</b> памяти"><b>≈ 70 MB</b> of memory</li><li data-ru="<b>12</b> языков"><b>12</b> languages</li></ul>
+      </div>
+      <div class="tune" role="group" aria-label="Look">
+        <h2 data-ru="Выберите вид, меню ниже сразу изменится">Pick a look, the menu below changes at once</h2>
+        <div class="seg" id="skins" role="radiogroup" aria-label="Style"></div>
+        <p class="skinnote" id="skinnote" aria-live="polite"></p>
+        <div class="set"><svg class="i"><use href="#i-set"/></svg><span><b data-ru="Панель внизу">The bar below</b><small data-ru="Частями или целиком">In pieces or whole</small></span><span class="seg" id="looks0" role="radiogroup" aria-label="Bar shape"></span></div>
+        <label class="set"><svg class="i"><use href="#i-photo"/></svg><span><b data-ru="Непрозрачность">Opacity</b><small data-ru="Чем меньше, тем виднее обои">Less shows more wallpaper</small></span>
+          <span class="slide"><input id="op" type="range" min="0" max="100"><output id="opv"></output></span></label>
+        <label class="set"><svg class="i"><use href="#i-grid"/></svg><span><b data-ru="Размытие">Blur</b><small id="blursay"></small></span><input class="sw" id="blur" type="checkbox" role="switch" checked></label>
+        <label class="set"><svg class="i"><use href="#i-note"/></svg><span><b data-ru="Названия плиток">Tile names</b><small data-ru="Можно оставить одни значки">Or keep the icons alone</small></span><input class="sw" id="names" type="checkbox" role="switch" checked></label>
+      </div>
     </div>
-    <button class="theme" id="themeBtn" type="button" aria-label="Switch theme" title="Light / dark">
-      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
-      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-    </button>
   </div>
-</nav>
-
-<header>
-  <div class="glow"></div>
-  <div class="wrap">
-    <span class="pill">Free forever · No ads · Open source</span>
-    <h1>Your Windows 10 tiles,<br><span>back in Windows 11</span></h1>
-    <p class="lead">Groups, folders and four tile sizes in a Start menu you arrange yourself. A standalone app that doesn’t patch Windows, needs no admin rights and uninstalls in one click.</p>
-    <div class="cta">
-      <a class="btn primary" href="https://github.com/NKF-XXX/StartMenu/releases/latest">⬇ Download for Windows 11</a>
-      <a class="btn" href="https://github.com/NKF-XXX/StartMenu">★ Star on GitHub</a>
-    </div>
-    <p class="meta">~11 MB installer · no admin rights · 12 languages · <a href="https://github.com/NKF-XXX/StartMenu/blob/main/README.ru.md">по-русски</a></p>
-  </div>
-  <div class="wrap hero-shot"><img class="dk" src="images/hero.png" alt="StartMenu on Windows 11"><img class="lt" src="images/hero-light.png" alt="StartMenu on Windows 11, light theme"></div>
+  <div class="wing left" id="wingl"></div><div class="wing right" id="wingr"></div>
+  <div class="bigp" id="bigp" aria-hidden="true"></div>
+  <div class="slot" id="slot"><div class="away" id="away"><header><h2 data-ru="Что в программе">What is inside</h2><button class="btn main" type="button" id="reopen" data-ru="Открыть меню">Open the menu</button></header><ul><li><i><svg class="i"><use href="#i-grid"/></svg></i><span><b data-ru="Плитки и группы">Tiles and groups</b><small data-ru="Раскладывайте программы как удобно и меняйте размер.">Lay your apps out the way you like, in any size.</small></span></li><li><i><svg class="i"><use href="#i-find"/></svg></i><span><b data-ru="Поиск">Search</b><small data-ru="Программы, файлы, параметры Windows и примеры вроде 12*7.">Apps, files, Windows settings, even sums like 12*7.</small></span></li><li><i><svg class="i"><use href="#i-rows"/></svg></i><span><b data-ru="Панель из островков">A bar made of islands</b><small data-ru="Часы, плеер, звук, таймер: оставьте только нужное.">Clock, player, sound, timer: keep only what you need.</small></span></li><li><i><svg class="i"><use href="#i-cal"/></svg></i><span><b data-ru="Виджеты">Widgets</b><small data-ru="Календарь с делами, погода, микшер, заметки.">Calendar with tasks, weather, mixer, notes.</small></span></li><li><i><svg class="i"><use href="#i-pen"/></svg></i><span><b data-ru="Пять стилей">Five styles</b><small data-ru="Тёмные и светлые, сплошные и прозрачные.">Dark and light, solid or see-through.</small></span></li><li><i><svg class="i"><use href="#i-set"/></svg></i><span><b data-ru="Легко вернуть">Easy to undo</b><small data-ru="Системные файлы Windows не меняются.">Windows system files stay as they are.</small></span></li></ul></div><div class="menu" id="menu" role="region" aria-label="Start menu"></div></div>
+  <div class="tell" id="tell"></div>
 </header>
+</div>
 
-<section>
-  <div class="wrap">
-    <h2>Why StartMenu</h2>
-    <p class="sub">A Start menu you arrange yourself — fast, light and respectful of your PC.</p>
-    <div class="why">
-      <div class="card"><div class="ic">⚡</div><h3>Instant</h3><p>Opens in ~0.1 s, or ~0.02 s with “Keep the menu ready”.</p></div>
-      <div class="card"><div class="ic">🪶</div><h3>Light</h3><p>~6 MB in the tray. The menu runs only while it’s open.</p></div>
-      <div class="card"><div class="ic">🧱</div><h3>Windows 10 tiles</h3><p>Groups, folders, 4 tile sizes, custom pictures — only prettier.</p></div>
-      <div class="card"><div class="ic">🛡️</div><h3>Doesn’t break Windows</h3><p>No patches to Explorer or system files, no admin rights, clean one-click uninstall.</p></div>
+<main>
+<section class="wrap real" id="real">
+  <div class="realtop"><h2 data-ru="Так выглядит сама программа">This is the program itself</h2><div class="seg" id="views" role="radiogroup" aria-label="View"></div></div>
+  <img id="view" data-pic="desk" width="1900" height="796" alt="StartMenu">
+  <p class="viewnote" id="viewnote" data-ru="На этом рабочем столе программой пользуются каждый день. Панель здесь одной полосой. Щелчок покажет весь экран. Трек, города и другое личное размыто.">This desktop is in daily use. The taskbar here is a strip. Click to see the whole screen. The track, cities and other personal details are blurred.</p>
+</section>
+
+<section id="inside">
+  <div class="wrap sec">
+    <div class="name"><i aria-hidden="true">01</i><h2 data-ru="Что умеет">Features</h2></div>
+    <div class="cont">
+      <div class="big">
+        <h3 data-ru="Поиск понимает, что вы имели в виду">Search knows what you meant</h3>
+        <p data-ru="Находит программы, параметры Windows, файлы и открытые окна. Считает, переводит единицы, понимает слово в неверной раскладке. Попробуйте:">Finds apps, Windows settings, files and open windows. Does sums, converts units, understands words typed in the wrong keyboard layout. Try it:</p>
+        <p class="tries" id="tries"></p>
+      </div>
+      <dl class="uses">
+        <div><dt data-ru="Сцены">Scenes</dt><dd data-ru="Одна плитка открывает набор программ и расставляет их окна по местам.">One tile opens a set of programs and puts their windows in place.</dd></div>
+        <div><dt data-ru="Виджеты">Widgets</dt><dd data-ru="Календарь с делами, погода, микшер, буфер обмена, заметки. Рядом с меню, внутри него или на рабочем столе.">Calendar with tasks, weather, mixer, clipboard, notes. Next to the menu, inside it, or on the desktop.</dd></div>
+        <div><dt data-ru="Полка">Shelf</dt><dd data-ru="Держит файлы под рукой. На ней же можно сжать картинку или видео и сменить формат.">Keeps files at hand, and can compress or convert pictures and video.</dd></div>
+        <div><dt data-ru="«Ждёт вас»">Waiting for you</dt><dd data-ru="Законченный рендер, загрузка и напоминание собираются в одном островке, а не всплывают поверх работы.">Finished renders, downloads and reminders gather in one island instead of popping up over your work.</dd></div>
+      </dl>
+      <div class="mine">
+        <div>
+          <h3 data-ru="Свои значки, даже живые">Your own icons, even moving ones</h3>
+          <p data-ru="Правый щелчок по плитке или значку на панели → «Сменить значок…». Подойдёт PNG, JPG, ICO или GIF. Значок сменится сразу и в меню, и на панели.">Right-click a tile or a taskbar icon → “Change icon…”, then pick a PNG, JPG, ICO or GIF. The icon changes both in the menu and on the taskbar.</p>
+          <p data-ru="Гифка длиннее 10 секунд обрежется. В «Анимациях» можно выбрать, когда ей двигаться: всегда, под курсором или никогда. Отдельно для меню и для панели.">A GIF longer than 10 seconds is cut. In “Animations” you choose when it moves: always, under the cursor or never, separately for the menu and the taskbar.</p>
+        </div>
+        <div>
+          <div class="swap"><figure><div id="mineold"></div><figcaption data-ru="Было">Before</figcaption></figure><span aria-hidden="true">→</span><figure><div id="minenew"></div><figcaption data-ru="Стало">After</figcaption></figure></div>
+          <div class="picks" id="mine"></div>
+          <p class="viewnote" data-ru="Выберите картинку: значок браузера сменится и в меню, и на панели этой страницы.">Pick a picture: the browser icon changes in the menu and on the taskbar of this page.</p>
+        </div>
+      </div>
+      <figure class="wideshot"><img data-pic="widgets" width="2200" height="656" loading="lazy" alt="Widgets next to the menu"><figcaption data-ru="Монитор системы, таймер и календарь рядом с меню. Настоящая программа.">System monitor, timer and calendar next to the menu. The real program.</figcaption></figure>
+      <div class="skinshots"><h3 data-ru="Ещё четыре стиля">Four more styles</h3><p data-ru="На снимках выше Studio. В этих четырёх возможны огрехи.">The pictures above show Studio. These four may have rough edges.</p>
+        <div><figure><img data-pic="style_classic" width="900" height="576" loading="lazy" alt="Classic"><figcaption data-ru="Классический">Classic</figcaption></figure><figure><img data-pic="style_bento" width="900" height="576" loading="lazy" alt="Bento"><figcaption>Bento</figcaption></figure><figure><img data-pic="style_fluent" width="900" height="576" loading="lazy" alt="Fluent"><figcaption>Fluent</figcaption></figure><figure><img data-pic="style_glass" width="900" height="576" loading="lazy" alt="Glass"><figcaption data-ru="Стекло">Glass</figcaption></figure></div></div>
+      <p class="viewnote fresh" data-ru="Когда выйдет новая версия, щёлкните по номеру версии: дата выпуска, что нового и кнопка «Обновить».">When a new version is out, click the version number: release date, what is new and an Update button.</p>
+      <figure class="setshot"><img data-pic="settings" width="1044" height="762" loading="lazy" alt="Settings window"><figcaption data-ru="Окно настроек. Точка отмечает вкладки, где вы что-то изменили.">The settings window. A dot marks tabs where you changed something.</figcaption></figure>
     </div>
   </div>
 </section>
 
-<section id="styles" style="background: var(--bg2)">
-  <div class="wrap">
-    <h2>Four styles, endlessly tunable</h2>
-    <p class="sub">Glass, blur, colors, corners, labels, cell size, animation — make it yours.</p>
-    <div class="styles">
-      <div class="style"><img class="dk" src="images/style-classic.png" alt="Classic style" loading="lazy"><img class="lt" src="images/style-classic-light.png" alt="Classic style, light theme" loading="lazy"><b>Classic</b><span>Calm and familiar</span></div>
-      <div class="style"><img class="dk" src="images/style-studio.png" alt="Studio style" loading="lazy"><img class="lt" src="images/style-studio-light.png" alt="Studio style, light theme" loading="lazy"><b>Studio</b><span>Graphite, grid and a single accent</span></div>
-      <div class="style"><img class="dk" src="images/style-bento.png" alt="Bento style" loading="lazy"><img class="lt" src="images/style-bento-light.png" alt="Bento style, light theme" loading="lazy"><b>Bento</b><span>Card islands with a soft glow of icon colors</span></div>
-      <div class="style"><img class="dk" src="images/style-fluent.png" alt="Fluent style" loading="lazy"><img class="lt" src="images/style-fluent-light.png" alt="Fluent style, light theme" loading="lazy"><b>Fluent</b><span>Glass and soft shapes in the spirit of Windows 11</span></div>
-    </div>
-    <h3 style="margin-top:48px">Dark or light — or follow Windows</h3>
-    <img src="images/themes.png" alt="Dark and light theme" loading="lazy" style="width:100%;border-radius:14px;margin-top:14px">
-  </div>
-</section>
-
-<section id="features">
-  <div class="wrap">
-    <h2>Everything at your fingertips</h2>
-    <p class="sub">Press <kbd>Win</kbd> and just start typing.</p>
-    <ul class="features">
-      <li><i>🧱</i><div><strong>Tiles in groups</strong>4 sizes, folders, tabs, list groups, icon-color fill.</div></li>
-      <li><i>📑</i><div><strong>Layers</strong>Extra pages of tiles — <kbd>Ctrl</kbd>+<kbd>1…9</kbd> or the wheel.</div></li>
-      <li><i>🔎</i><div><strong>Smart search</strong>Apps, Settings, files, web, calculator; fixes the wrong keyboard layout.</div></li>
-      <li><i>🎵</i><div><strong>Music player</strong>Cover art, seeking, waveform and a glow that pulses to the beat.</div></li>
-      <li><i>📎</i><div><strong>Clipboard history</strong>Click to paste. Passwords from password managers are never stored.</div></li>
-      <li><i>🔊</i><div><strong>Volume &amp; output</strong>Switch the audio device right from the menu.</div></li>
-      <li><i>📊</i><div><strong>System monitor</strong>CPU, RAM, GPU and disk — quietly, in the status bar.</div></li>
-      <li><i>🌐</i><div><strong>Website links</strong>With real site icons, opened in the browser you choose.</div></li>
-      <li><i>📌</i><div><strong>Pin from Explorer</strong>“Pin to StartMenu” in the context menu.</div></li>
-      <li><i>🎮</i><div><strong>Works over games</strong>The taskbar comes up together with the menu.</div></li>
-      <li><i>🧙</i><div><strong>First-run wizard</strong>Live style previews and import of your Windows pins.</div></li>
-      <li><i>🌍</i><div><strong>12 languages</strong>Follows Windows automatically.</div></li>
-    </ul>
-  </div>
-</section>
-
-<section style="background: var(--bg2)">
-  <div class="wrap stats">
-    <div><div class="num">~6 MB</div><div class="lbl">tray process in idle</div></div>
-    <div><div class="num">0.02 s</div><div class="lbl">to open, when kept ready</div></div>
-    <div><div class="num">4</div><div class="lbl">styles</div></div>
-    <div><div class="num">12</div><div class="lbl">languages</div></div>
-  </div>
-</section>
-
-<section id="install">
-  <div class="wrap">
-    <h2>Install in one minute</h2>
-    <p class="sub">No administrator rights. Installs for your user only and removes cleanly.</p>
-    <div class="steps">
-      <div class="card"><h3>Download</h3><p>Get <b>StartMenu-x.y.z.exe</b> (~11 MB) from <a href="https://github.com/NKF-XXX/StartMenu/releases/latest">Releases</a>.</p></div>
-      <div class="card"><h3>Run</h3><p>SmartScreen may warn about an unsigned app: <b>More info → Run anyway</b>.</p></div>
-      <div class="card"><h3>Pick a style</h3><p>The wizard shows live previews. Then press <kbd>Win</kbd> — done.</p></div>
-    </div>
-  </div>
-</section>
-
-<section style="padding-top: 0">
-  <div class="wrap faq">
-    <h2>FAQ</h2>
-    <p class="sub"></p>
-    <details><summary>How do I open the original Windows Start menu?</summary><p>Press <kbd>Ctrl</kbd>+<kbd>Esc</kbd>. All <kbd>Win</kbd>+… shortcuts keep working.</p></details>
-    <details><summary>How do I uninstall it?</summary><p>Settings → Apps → Installed apps → StartMenu → Uninstall. The Windows Start menu comes back immediately.</p></details>
-    <details><summary>How much memory does it use?</summary><p>About 6 MB in the tray. With “Keep the menu ready” — ~12–25 MB, and it opens instantly.</p></details>
-    <details><summary>Is it safe?</summary><p>It needs no admin rights and doesn’t touch system files. The code is open — you can build it yourself.</p></details>
-  </div>
-</section>
-
-<section class="final">
-  <div class="wrap">
-    <div class="box">
-      <h2>Make Start yours again</h2>
-      <p class="sub" style="margin-bottom: 28px">Free and open source. Forever.</p>
-      <div class="cta">
-        <a class="btn primary" href="https://github.com/NKF-XXX/StartMenu/releases/latest">⬇ Download StartMenu</a>
-        <a class="btn" href="https://github.com/NKF-XXX/StartMenu/issues/new/choose">Suggest an idea</a>
+<section id="panel">
+  <div class="wrap sec">
+    <div class="name"><i aria-hidden="true">02</i><h2 data-ru="Панель из островков">A taskbar made of islands</h2></div>
+    <div class="cont">
+      <p class="lead" data-ru="Включите островок, и он встанет на панель внизу. Перетащите его, куда удобно. Выключите, и он уйдёт.">Turn an island on and it lands on the bar below. Drag it where you want it. Turn it off and it goes.</p>
+      <div class="cat" id="cat"></div>
+      <p class="catnote" id="catnote" aria-live="polite"></p>
+      <div class="look">
+        <span id="looklabel" data-ru="Вид панели">Bar shape</span>
+        <div class="seg" id="looks" role="radiogroup" aria-labelledby="looklabel"></div>
+        <button class="link" type="button" id="resetbar" data-ru="Вернуть как было">Put it back</button>
+      </div>
+      <div class="twin">
+        <h3 data-ru="Второй монитор">A second monitor</h3>
+        <p><span data-ru="На нём может стоять копия панели без трея, только «Пуск» или свой набор островков. Сначала там остаётся панель Windows. Это новое: на двух настоящих экранах ещё не проверено.">It can show a copy of the bar without the tray, only Start, or its own set of islands. Until you choose, the Windows taskbar stays there. This is new and has not been tested on two real screens.</span> <button class="link" type="button" data-feedback="bug" data-ru="У вас два? Расскажите, как работает">Have two? Tell us how it works</button></p>
+      </div>
+      <details class="tinker"><summary data-ru="Для любителей: сделать свой островок">For tinkerers: make your own island</summary>
+      <div class="own">
+<pre tabindex="0"><code>{
+  "title": "Work",
+  "icon": "bolt",
+  "text": "Work",
+  "on": {
+    "click": [
+      { "open": "blender.exe" },
+      { "waitWindow": "Blender", "timeout": 60 },
+      { "open": "https://example.com" }
+    ],
+    "right": [ { "close": "blender.exe" } ]
+  }
+}</code></pre>
+        <div>
+          <p data-ru="Островок — это папка с файлом island.json. Простому хватит нескольких строк, для сложного рядом кладут сценарий. Чужой островок не запустится, пока вы его не разрешите.">An island is a folder with an island.json file. A simple one needs a few lines, a complex one adds a script. An island from someone else will not run until you allow it.</p>
+          <p class="result"><button class="isle" type="button" id="ownrun"></button><span id="ownsay" role="status"></span></p>
+        </div>
+      </details>
       </div>
     </div>
   </div>
 </section>
 
+<section id="fit">
+  <div class="wrap sec">
+    <div class="name"><i aria-hidden="true">03</i><h2 data-ru="Подойдёт ли вам">Is it for you?</h2></div>
+    <div class="cont">
+      <div class="fits">
+      <div><h3 data-ru="Да, если">Yes, if</h3><ul class="yes">
+        <li data-ru="у вас Windows 11, 64-бит">Windows 11, 64-bit</li>
+        <li data-ru="не хватает плиток и групп из Windows 10">you miss the tiles and groups of Windows 10</li>
+        <li data-ru="хочется самому решать, что стоит на панели">you want to decide what sits on the taskbar</li>
+        <li data-ru="готовы полчаса понастраивать под себя">you are happy to spend half an hour setting things up</li>
+      </ul></div>
+      <div><h3 data-ru="Пока нет, если">Not yet, if</h3><ul class="no">
+        <li data-ru="у вас Windows 10">Windows 10</li>
+        <li data-ru="каждому окну нужна своя кнопка с подписью">you need a labelled button for every window</li>
+        <li data-ru="нельзя запускать неподписанные программы: подписи пока нет">you cannot run unsigned programs: there is no signature yet</li>
+        <li data-ru="вы работаете с экранным диктором или высокой контрастностью: поддержка пока слабая">you rely on a screen reader or high contrast: support is still weak</li>
+      </ul></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="facts">
+  <div class="wrap sec">
+    <div class="name"><i aria-hidden="true">04</i><h2 data-ru="Прежде чем ставить">Before you install</h2></div>
+    <div class="cont">
+      <table>
+      <tr><th scope="row" data-ru="Цена">Price</th><td data-ru="0 ₽, без рекламы и учётных записей. Весь код открыт, лицензия GPL-3.0.">$0, no ads, no accounts. All the code is open under GPL-3.0.</td></tr>
+      <tr><th scope="row" data-ru="Память">Memory</th><td data-ru="Около 70 МБ с панелью и меню наготове, замер на одном компьютере.">About 70 MB with the taskbar on and the menu ready, measured on one computer.</td></tr>
+      <tr><th scope="row" data-ru="Стили">Styles</th><td><span data-ru="Лучше всего проработан Studio. В Классическом, Bento, Fluent и «Стекле» возможны огрехи.">Studio is the most polished. Classic, Bento, Fluent and Glass may have rough edges.</span> <button class="link" type="button" data-feedback data-ru="Сообщить">Tell us if you see one</button></td></tr>
+      <tr><th scope="row" data-ru="Не понравится">If you do not like it</th><td data-ru="Одна кнопка вернёт «Пуск» и панель Windows. Плитки сохранятся.">One button brings back the Windows Start menu and taskbar. Your tiles are kept.</td></tr>
+      <tr><th scope="row" data-ru="Права">Permissions</th><td data-ru="Ставится без прав администратора, только для вас. Системные файлы Windows не меняет.">Installs without administrator rights, for your user only. Does not change Windows system files.</td></tr>
+      <tr><th scope="row" data-ru="Сеть">Network</th><td><span data-ru="Телеметрии нет. Сама по себе программа выходит в сеть только за обновлениями, это можно отключить. Погода, календарь, лимиты ИИ и значки сайтов ходят в сеть, если вы ими пользуетесь.">No telemetry. On its own the program only checks for updates, and you can turn that off. Weather, calendar, AI limits and website icons go online if you use them.</span> <a href="https://github.com/NKF-XXX/StartMenu/blob/main/docs/CODE_SIGNING.md#privacy" data-ru="Все запросы">All requests</a></td></tr>
+      <tr><th scope="row" data-ru="Проверено">Tested on</th><td data-ru="Windows 11 26H2, один компьютер с одним экраном. Другие версии Windows 11 не проверялись.">Windows 11 26H2, one computer with one screen. Other versions of Windows 11 have not been checked.</td></tr>
+      <tr><th scope="row" data-ru="Кто делает">Made by</th><td data-ru="Весь код написал ИИ-ассистент Claude Code. Ставит задачи и проверяет один человек, не программист. Код открыт.">All code was written by the AI assistant Claude Code, directed and tested by one person who is not a programmer. The code is open.</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap sec">
+    <div class="name"><i aria-hidden="true">05</i><h2 data-ru="Как поставить">How to install</h2></div>
+    <div class="cont">
+      <ol class="steps">
+        <li><h3 data-ru="Скачайте">Download</h3><p data-ru="Установщик, файл .exe, лежит на странице выпусков на GitHub.">The installer, an .exe file, is on the releases page on GitHub.</p></li>
+        <li><h3 data-ru="Запустите">Run it</h3><p data-ru="Он не подписан, поэтому Windows может показать окно «Система Windows защитила ваш компьютер». Если файл с этой страницы, нажмите <b>Подробнее</b>, затем <b>Выполнить в любом случае</b>.">It is not signed, so Windows may say “Windows protected your PC”. If the file came from this page, choose <b>More info</b>, then <b>Run anyway</b>.</p></li>
+        <li><h3 data-ru="Выберите, что заменить">Choose what to replace</h3><p data-ru="Только меню или меню и панель. Вид и виджеты настраиваются на следующих шагах. Потом нажмите <kbd>Win</kbd>.">Menu only, or menu and taskbar. The next steps set the look and widgets. Then press <kbd>Win</kbd>.</p></li>
+      </ol>
+      <figure class="setshot"><img data-pic="wizard" width="1084" height="744" loading="lazy" alt="First page of the setup wizard"><figcaption data-ru="Первый запуск. Не понравится — «Вернуть как было».">First start. If you do not like it, choose Restore as it was.</figcaption></figure>
+      <p class="acts"><a class="btn main" href="https://github.com/NKF-XXX/StartMenu/releases" data-ru="Скачать">Download</a>
+        <a class="btn" href="https://github.com/NKF-XXX/StartMenu" data-ru="Исходный код">Source code</a></p>
+    <div class="faq">
+      <details><summary data-ru="Как вернуть родной «Пуск» и панель?">How do I get the Windows Start menu and taskbar back?</summary><p data-ru="Одной кнопкой: «Настройки → Запуск и игры → Вернуть как было». Плитки сохранятся. Родной «Пуск» всегда открывается по <kbd>Ctrl</kbd>+<kbd>Esc</kbd>. Правый щелчок по значку StartMenu и «Выйти» закрывает программу и возвращает панель Windows.">With one button: Settings → Startup and games → Restore as it was. Your tiles are kept. The Windows Start menu is always on <kbd>Ctrl</kbd>+<kbd>Esc</kbd>. Right-click the StartMenu icon and choose Exit to close the program and bring back the Windows taskbar.</p></details>
+      <details><summary data-ru="Как удалить?">How do I uninstall it?</summary><p data-ru="«Параметры → Приложения → Установленные приложения → StartMenu → Удалить».">Settings → Apps → Installed apps → StartMenu → Uninstall.</p></details>
+      <details><summary data-ru="Панель обязательно менять?">Do I have to replace the taskbar?</summary><p data-ru="Нет. По умолчанию остаётся панель Windows, меняется только меню.">No. By default the Windows taskbar stays and only the menu changes.</p></details>
+    </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
 <footer>
   <div class="wrap">
-    StartMenu · <a href="https://github.com/NKF-XXX/StartMenu/blob/main/LICENSE">GPL-3.0 License</a> · <a href="https://github.com/NKF-XXX/StartMenu">Source on GitHub</a><br>
-    Vibe-coded: the code was written by the AI assistant <a href="https://claude.com/claude-code">Claude Code</a> and tested by hand.<br>
-    Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.
+    <p><a href="https://github.com/NKF-XXX/StartMenu/blob/main/docs/CODE_SIGNING.md" data-ru="Подпись кода (Code signing policy)">Code signing policy</a><a href="https://github.com/NKF-XXX/StartMenu/blob/main/docs/CODE_SIGNING.md#privacy" data-ru="Конфиденциальность">Privacy</a><a href="https://github.com/NKF-XXX/StartMenu/blob/main/LICENSE">GPL-3.0</a><a href="https://github.com/NKF-XXX/StartMenu">GitHub</a><button class="link" type="button" data-feedback data-ru="Отзыв">Feedback</button></p>
+    <p class="dim" data-ru="Программы, цифры и музыка в демонстрации выдуманные. Проект не связан с Microsoft. Windows — товарный знак Microsoft Corporation.">The apps, numbers and music in the demo are made up. Not affiliated with Microsoft. Windows is a trademark of Microsoft Corporation.</p>
   </div>
 </footer>
 
-<script>
-  document.getElementById('themeBtn').addEventListener('click', function () {
-    var el = document.documentElement;
-    var t = el.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
-    el.setAttribute('data-theme', t);
-    try { localStorage.setItem('theme', t); } catch (e) {}
-  });
-</script>
+<nav class="bar" id="bar" aria-label="Taskbar"><div class="zone" data-zone="l"></div><div class="zone" data-zone="c"></div><div class="zone" data-zone="r"></div></nav>
+<div class="pop" id="pop" hidden></div>
+<div class="live" id="live" role="status"></div>
+
+<dialog id="fb" aria-labelledby="fbt">
+  <div class="top"><h2 id="fbt" data-ru="Отзыв о StartMenu">StartMenu feedback</h2><button class="btn" type="button" data-ru="Закрыть">Close</button></div>
+  <div class="frame"></div>
+  <a target="_blank" rel="noopener" data-ru="Не открывается? Форма в новой вкладке">Not loading? Open the form in a new tab</a>
+</dialog>
+<dialog id="zoom" aria-label="Picture"><img alt=""><button class="btn" type="button" data-ru="Закрыть">Close</button></dialog>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="icons"></defs></svg>
+<script src="site/wall.js"></script>
+<script src="site/music.js"></script>
+<script src="site/forms.js"></script>
+<script src="site/demo.js"></script>
+<script src="site/stage.js"></script>
 </body>
 </html>

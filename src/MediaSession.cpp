@@ -1,6 +1,7 @@
 #include "MediaSession.h"
 
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.Control.h>
 #include <winrt/Windows.Storage.Streams.h>
 
@@ -19,6 +20,33 @@ using namespace winrt::Windows::Storage::Streams;
 
 namespace Media
 {
+    bool sideApp(const std::wstring& app)
+    {
+        std::wstring s = app;
+        std::transform(s.begin(), s.end(), s.begin(), [](wchar_t c) { return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c + 32) : c; });
+        for (const wchar_t* part : {L"telegram", L"quicklook", L"whatsapp", L"viber", L"discord", L"slack", L"teams", L"outlook", L"olk.exe", L"signal.exe", L"whispersystems", L"skype", L"powertoys"})
+            if (s.find(part) != std::wstring::npos)
+                return true;
+        return false;
+    }
+
+    int pickSource(const std::vector<Source>& list)
+    {
+        const auto find = [&list](auto&& fits) {
+            const auto it = std::find_if(list.begin(), list.end(), fits);
+            return it == list.end() ? -1 : static_cast<int>(it - list.begin());
+        };
+        const auto music = [](const Source& s) { return !sideApp(s.app); };
+        // Выбор Windows, если это музыка; иначе играющая музыка (сначала та, что уже показана), потом та, что на паузе
+        for (const int i : {find([&](const Source& s) { return s.current && music(s); }), find([&](const Source& s) { return s.mine && s.playing && music(s); }),
+                            find([&](const Source& s) { return s.playing && music(s); }), find([&](const Source& s) { return s.mine && music(s); }), find(music),
+                            find([](const Source& s) { return s.current && s.playing; }), find([](const Source& s) { return s.playing; }),
+                            find([](const Source& s) { return s.mine && s.fresh; })})
+            if (i >= 0)
+                return i;
+        return -1;
+    }
+
     // Задачи для фонового потока: «обновить» или «команда».
     struct Task
     {
@@ -41,11 +69,15 @@ namespace Media
         // Живут только в фоновом потоке.
         GlobalSystemMediaTransportControlsSessionManager manager{nullptr};
         GlobalSystemMediaTransportControlsSession session{nullptr};
-        event_token sessionChangedToken{}, propsToken{}, playbackToken{}, timelineToken{};
+        event_token sessionChangedToken{}, sessionsToken{}, propsToken{}, playbackToken{}, timelineToken{};
+        std::vector<std::pair<GlobalSystemMediaTransportControlsSession, event_token>> hidden; // спрятаны на паузе: ждём, когда снова заиграют
+        std::chrono::steady_clock::time_point sidePlayed{};                                      // когда показанная побочная программа играла в последний раз
+        bool sideWaits = false;                                                                  // показана на паузе — скоро убрать
         std::int64_t startTicks = 0; // начало шкалы трека (для перемотки)
         std::wstring lastArtKey;
         std::vector<std::uint8_t> lastArt;
         int artTries = 0;          // сколько раз пробовали получить обложку этого трека
+        std::chrono::steady_clock::time_point artDue{}; // до этого времени новый трек без обложки не показываем
         bool needArtRetry = false; // трек есть, а обложки пока нет — Spotify присылает её с задержкой, повторим
 
         void push(Task t)
@@ -74,9 +106,77 @@ namespace Media
             session = nullptr;
         }
 
+        void dropHidden()
+        {
+            for (const auto& [s, token] : hidden)
+                try { s.PlaybackInfoChanged(token); } catch (...) {}
+            hidden.clear();
+        }
+
+        GlobalSystemMediaTransportControlsSession chooseSession()
+        {
+            dropHidden();
+            sideWaits = false;
+            if (!manager)
+                return nullptr;
+            const auto top = manager.GetCurrentSession();
+            if (top && !sideApp(std::wstring(top.SourceAppUserModelId())))
+                return top;
+            std::vector<GlobalSystemMediaTransportControlsSession> all;
+            std::vector<Source> list;
+            const std::wstring topApp = top ? std::wstring(top.SourceAppUserModelId()) : std::wstring();
+            std::wstring mineApp;
+            try { mineApp = session ? std::wstring(session.SourceAppUserModelId()) : std::wstring(); } catch (...) {} // программу уже закрыли
+            for (const auto& s : manager.GetSessions())
+            {
+                try
+                {
+                    if (!s)
+                        continue;
+                    // Программа закрывается — Windows отдаёт пустой ответ без ошибки, обращаться к нему нельзя
+                    const auto info = s.GetPlaybackInfo();
+                    if (!info)
+                        continue;
+                    Source src;
+                    src.app = std::wstring(s.SourceAppUserModelId());
+                    src.playing = info.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                    src.current = top && src.app == topApp;
+                    src.mine = session && src.app == mineApp;
+                    if (src.mine && sideApp(src.app))
+                    {
+                        if (src.playing)
+                            sidePlayed = std::chrono::steady_clock::now();
+                        src.fresh = !src.playing && info.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Paused
+                                    && std::chrono::steady_clock::now() - sidePlayed < std::chrono::seconds(SideKeepSec);
+                    }
+                    // Плеер только открыт, трека нет — им место не занимаем
+                    if (!sideApp(src.app))
+                    {
+                        const auto props = s.TryGetMediaPropertiesAsync().get();
+                        if (!props || props.Title().empty())
+                            continue;
+                    }
+                    list.push_back(src);
+                    all.push_back(s);
+                }
+                catch (...) {}
+            }
+            const int i = pickSource(list);
+            for (std::size_t k = 0; k < all.size(); ++k)
+                if (static_cast<int>(k) != i && sideApp(list[k].app) && !list[k].playing)
+                    try { hidden.emplace_back(all[k], all[k].PlaybackInfoChanged([this](auto&&, auto&&) { push({}); })); } catch (...) {}
+            if (i < 0)
+                return nullptr;
+            const Source& won = list[static_cast<std::size_t>(i)];
+            sideWaits = sideApp(won.app) && !won.playing;
+            if (sideApp(won.app) && won.playing)
+                sidePlayed = std::chrono::steady_clock::now();
+            return all[static_cast<std::size_t>(i)];
+        }
+
         void attachSession()
         {
-            auto current = manager ? manager.GetCurrentSession() : nullptr;
+            auto current = chooseSession();
             if (current == session)
                 return;
             unsubscribeSession();
@@ -97,6 +197,8 @@ namespace Media
             if (!ref)
                 return out;
             auto stream = ref.OpenReadAsync().get();
+            if (!stream)
+                return out;
             const auto size = static_cast<std::uint32_t>(std::min<std::uint64_t>(stream.Size(), 4u * 1024 * 1024));
             if (!size)
                 return out;
@@ -116,18 +218,24 @@ namespace Media
             s.app = std::wstring(session.SourceAppUserModelId());
             try
             {
-                const auto info = session.GetPlaybackInfo();
-                s.playing = info.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
-                const auto c = info.Controls();
-                s.canPrev = c.IsPreviousEnabled();
-                s.canNext = c.IsNextEnabled();
-                s.canSeek = c.IsPlaybackPositionEnabled();
+                if (const auto info = session.GetPlaybackInfo()) // у закрывающейся программы ответ бывает пустым
+                {
+                    s.playing = info.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing;
+                    if (const auto c = info.Controls())
+                    {
+                        s.canPrev = c.IsPreviousEnabled();
+                        s.canNext = c.IsNextEnabled();
+                        s.canSeek = c.IsPlaybackPositionEnabled();
+                    }
+                }
             }
             catch (...) {}
             try
             {
                 // Плеер сообщает позицию на момент LastUpdatedTime — досчитываем, сколько прошло с тех пор.
                 const auto tl = session.GetTimelineProperties();
+                if (!tl)
+                    throw hresult_invalid_argument();
                 const std::int64_t start = tl.StartTime().count(), end = tl.EndTime().count();
                 startTicks = start;
                 std::int64_t pos = tl.Position().count() - start;
@@ -144,6 +252,8 @@ namespace Media
             try
             {
                 const auto props = session.TryGetMediaPropertiesAsync().get();
+                if (!props)
+                    throw hresult_invalid_argument();
                 s.title = std::wstring(props.Title());
                 s.artist = std::wstring(props.Artist());
                 // Обложку читаем заново при смене трека. Spotify в момент смены трека часто ещё не готов отдать картинку —
@@ -152,6 +262,8 @@ namespace Media
                 if (key != lastArtKey)
                 {
                     lastArtKey = key;
+                    // Был трек с обложкой — новый ждёт свою до 0,4 с: иначе между двумя обложками мелькает пустая заглушка
+                    artDue = lastArt.empty() ? std::chrono::steady_clock::time_point{} : std::chrono::steady_clock::now() + std::chrono::milliseconds(400);
                     lastArt.clear();
                     artTries = 0;
                 }
@@ -194,6 +306,7 @@ namespace Media
             {
                 manager = GlobalSystemMediaTransportControlsSessionManager::RequestAsync().get();
                 sessionChangedToken = manager.CurrentSessionChanged([this](auto&&, auto&&) { push({}); });
+                sessionsToken = manager.SessionsChanged([this](auto&&, auto&&) { push({}); });
             }
             catch (...) { manager = nullptr; }
             for (;;)
@@ -212,6 +325,14 @@ namespace Media
                 State s;
                 needArtRetry = false;
                 try { s = read(); } catch (...) {}
+                if (needArtRetry && std::chrono::steady_clock::now() < artDue)
+                {
+                    std::unique_lock lock(m);
+                    cv.wait_for(lock, std::chrono::milliseconds(60), [this] { return stop || !queue.empty(); });
+                    if (!stop && queue.empty())
+                        queue.push_back({});
+                    continue;
+                }
                 std::function<void(const State&)> cb;
                 {
                     std::lock_guard lock(m);
@@ -219,9 +340,9 @@ namespace Media
                 }
                 if (cb)
                     cb(s);
-                if (needArtRetry)
+                if (needArtRetry || sideWaits)
                 {
-                    // Обложки ещё нет — через секунду читаем снова (если за это время ничего другого не пришло)
+                    // Обложки ещё нет или программа на паузе и скоро уйдёт — через секунду читаем снова (если за это время ничего другого не пришло)
                     std::unique_lock lock(m);
                     cv.wait_for(lock, std::chrono::seconds(1), [this] { return stop || !queue.empty(); });
                     if (!stop && queue.empty())
@@ -229,10 +350,14 @@ namespace Media
                 }
             }
             unsubscribeSession();
+            dropHidden();
             try
             {
                 if (manager)
+                {
                     manager.CurrentSessionChanged(sessionChangedToken);
+                    manager.SessionsChanged(sessionsToken);
+                }
             }
             catch (...) {}
             manager = nullptr;
