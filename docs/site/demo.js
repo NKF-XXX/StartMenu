@@ -279,10 +279,10 @@ const hm = z => new Date().toLocaleTimeString(loc(), { hour: '2-digit', minute: 
 const example = () => L('example numbers', 'числа для примера');
 const isles = {
   start: { fixed: 1, html: () => act('start', ic('start'), L('Start', 'Пуск'), `aria-expanded="${!menu.classList.contains('off')}"`) },
-  nav: { fixed: 1, cls: 'nav', html: () => [['inside', 'Features', 'Что умеет'], ['panel', 'Taskbar', 'Панель'], ['fit', 'Is it for you?', 'Подойдёт ли'], ['facts', 'Before you install', 'Прежде чем ставить'], ['install', 'How to install', 'Как поставить']].map(n => `<a href="#${n[0]}" draggable="false">${L(n[1], n[2])}</a>`).join('') + `<a class="get" href="https://github.com/NKF-XXX/StartMenu/releases" draggable="false">${L('Download', 'Скачать')}</a>` },
+  nav: { fixed: 1, cls: 'nav', html: () => [['inside', 'Features', 'Что умеет'], ['panel', 'Taskbar', 'Панель'], ['fit', 'Is it for you?', 'Подойдёт ли'], ['facts', 'Before you install', 'Прежде чем ставить'], ['install', 'How to install', 'Как поставить']].map(n => `<a href="#${n[0]}" draggable="false">${L(n[1], n[2])}</a>`).join('') + `<a class="get" href="https://github.com/NKF-XXX/StartMenu/releases/latest/download/StartMenu-Setup.exe" draggable="false">${L('Download', 'Скачать')}</a>` },
   apps: { fixed: 1, cls: 'apps', html: () => ['browser', 'files'].map(k => act('app', icon(k), nm(k), `data-k="${k}"`)).join('') },
   fb: { fixed: 1, cls: 'fb', html: () => `<button type="button" data-feedback>${ic('say')}${L('Feedback', 'Отзыв')}</button>` },
-  get: { fixed: 1, cls: 'getm', html: () => `<a href="https://github.com/NKF-XXX/StartMenu/releases" draggable="false">${L('Download', 'Скачать')}</a>` },
+  get: { fixed: 1, cls: 'getm', html: () => `<a href="https://github.com/NKF-XXX/StartMenu/releases/latest/download/StartMenu-Setup.exe" draggable="false">${L('Download', 'Скачать')}</a>` },
   more: { fixed: 1, cls: 'more', html: () => act('more', ic('rows'), L('Sections', 'Разделы')) },
   lang: { fixed: 1, html: () => act('lang', `<b>${ru() ? 'RU' : 'EN'}</b>`, L('Switch to Russian', 'Switch to English')) },
   theme: { fixed: 1, cls: 'theme', html: () => act('theme', ic(D.dataset.theme === 'dark' ? 'moon' : 'sun'), L('Light or dark', 'Светлая или тёмная тема')) },
