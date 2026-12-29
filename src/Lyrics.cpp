@@ -202,6 +202,8 @@ QList<Line> parse(const QString& lrc, qint64 durMs)
         for (const qint64 t : std::as_const(stamps))
         {
             Line l{t, text, words};
+            const qsizetype known = std::count_if(own.cbegin(), own.cend(), [](qint64 x) { return x >= 0; });
+            l.exact = known > 1 || (known == 1 && words.size() == 1);
             for (qsizetype i = 0; i < words.size(); ++i)
                 l.words[i].at = own[i] < 0 ? -1 : own[i] - stamps.first() + t;
             if (!l.words.isEmpty())
@@ -258,6 +260,88 @@ QList<Line> parse(const QString& lrc, qint64 durMs)
         }
     }
     return out;
+}
+
+QString fromLyricsfile(const QString& yaml)
+{
+    // Формат узкий, целый разбор YAML не нужен: lines → text, start_ms, end_ms, words → text, start_ms
+    static const QRegularExpression row(QStringLiteral("^( *)(- +)?(text|start_ms|end_ms|words):(?: (.*))?$"));
+    struct Piece { QString text; qint64 at = -1, till = -1; };
+    struct Row { Piece line; QList<Piece> words; };
+    const auto scalar = [](QString s) {
+        if (s.size() >= 2 && s.front() == QLatin1Char('\'') && s.back() == QLatin1Char('\''))
+            return s.mid(1, s.size() - 2).replace(QStringLiteral("\'\'"), QStringLiteral("\'"));
+        if (s.size() >= 2 && s.front() == QLatin1Char('"') && s.back() == QLatin1Char('"')) // правила те же, что у JSON
+            return QJsonDocument::fromJson("[" + s.toUtf8() + "]").array().at(0).toString();
+        return s;
+    };
+    QList<Row> rows;
+    bool inside = false, tagged = false;
+    qsizetype col = -1;                                  // где стоят поля строки; у слов — правее
+    for (QString s : yaml.split(QLatin1Char('\n')))
+    {
+        if (s.endsWith(QLatin1Char('\r')))
+            s.chop(1);
+        if (!inside)
+        {
+            inside = s == QLatin1String("lines:");
+            continue;
+        }
+        if (!s.isEmpty() && s.front().isLetter())        // следующий раздел файла
+            break;
+        const auto m = row.match(s);
+        if (!m.hasMatch())
+            continue;
+        const bool fresh = m.capturedLength(2) > 0;
+        const qsizetype c = m.capturedLength(1) + std::max<qsizetype>(0, m.capturedLength(2));
+        if (col < 0)
+            col = c;
+        const bool word = c > col;
+        if (fresh && !word)
+            rows.append(Row());
+        if (rows.isEmpty())
+            continue;
+        if (fresh && word)
+            rows.last().words.append(Piece());
+        if (word && rows.last().words.isEmpty())
+            continue;
+        Piece& p = word ? rows.last().words.last() : rows.last().line;
+        const QString key = m.captured(3), value = m.captured(4);
+        if (key == QLatin1String("text"))
+            p.text = scalar(value);
+        else if (key != QLatin1String("words"))
+        {
+            bool ok = false;
+            const qint64 ms = value.trimmed().toLongLong(&ok);
+            if (ok && ms >= 0)
+                (key == QLatin1String("start_ms") ? p.at : p.till) = ms;
+        }
+    }
+    const auto time = [](qint64 ms) { return QStringLiteral("%1:%2.%3").arg(ms / 60000, 2, 10, QLatin1Char('0')).arg(ms / 1000 % 60, 2, 10, QLatin1Char('0')).arg(ms % 1000, 3, 10, QLatin1Char('0')); };
+    QString out;
+    for (qsizetype i = 0; i < rows.size(); ++i)
+    {
+        const Row& r = rows[i];
+        if (r.line.at < 0)
+            continue;
+        out += QLatin1Char('[') + time(r.line.at) + QLatin1Char(']');
+        const bool timed = !r.words.isEmpty() && std::all_of(r.words.cbegin(), r.words.cend(), [](const Piece& w) { return w.at >= 0; });
+        if (timed)
+        {
+            tagged = true;
+            for (const Piece& w : r.words)
+                out += QLatin1Char('<') + time(w.at) + QLatin1Char('>') + w.text;
+            const qint64 end = std::max(r.words.last().till, r.line.till);
+            if (end > r.words.last().at)
+                out += QLatin1Char('<') + time(end) + QLatin1Char('>');
+        }
+        else
+            out += r.line.text;
+        out += QLatin1Char('\n');
+        if (r.line.till > r.line.at && i + 1 < rows.size() && rows[i + 1].line.at - r.line.till >= 3000) // длинный проигрыш
+            out += QLatin1Char('[') + time(r.line.till) + QStringLiteral("]\n");
+    }
+    return tagged ? out : QString();
 }
 
 int lineAt(const QList<Line>& lines, qint64 pos)
@@ -419,6 +503,8 @@ Loader::Answer Loader::ask(const QString& title, const QString& artist, qint64 d
             s += (i ? QLatin1Char('&') : QLatin1Char('?')) + items[i].first + QLatin1Char('=') + QString::fromLatin1(QUrl::toPercentEncoding(items[i].second));
         return s;
     };
+    const auto worded = [](const QJsonObject& o) { return o[QStringLiteral("hasWordSync")].toBool() ? fromLyricsfile(o[QStringLiteral("lyricsfile")].toString()) : QString(); };
+    QString exact;                                       // точный ответ, но без времени слов: ищем, нет ли с ним
     QByteArray body;
     if (!variants)
     {
@@ -427,28 +513,40 @@ Loader::Answer Loader::ask(const QString& title, const QString& artist, qint64 d
             return out;
         if (code == 200)
         {
-            const QString lrc = QJsonDocument::fromJson(body).object()[QStringLiteral("syncedLyrics")].toString();
-            if (!lrc.isEmpty())
+            const QJsonObject o = QJsonDocument::fromJson(body).object();
+            if (const QString words = worded(o); !words.isEmpty())
             {
                 out.ok = true;
-                out.found << lrc;
+                out.found << words;
                 return out;
             }
+            exact = o[QStringLiteral("syncedLyrics")].toString();
         }
         body.clear();
     }
     const int code = httpGet(query("/api/search", {{QStringLiteral("track_name"), cleanTitle(title)}, {QStringLiteral("artist_name"), cleanArtist(artist)}}), body, &out.waitSec);
     if (code != 200 && code != 404)
+    {
+        if (!exact.isEmpty())                            // строки уже есть, слова — не повод остаться без текста
+        {
+            out.ok = true;
+            out.found << exact;
+        }
         return out;
+    }
     out.ok = true;
-    // Ближе по длине — раньше; разница больше 3 с — другая запись, время строк не совпадёт
+    // Сначала тексты со временем слов, потом точный ответ, дальше — ближе по длине; разница больше 3 с — другая запись, время строк не совпадёт
     QList<QPair<double, QString>> fit;
+    if (!exact.isEmpty())
+        fit.append({-1, exact});
     for (const QJsonValue& v : QJsonDocument::fromJson(body).array())
     {
         const QJsonObject o = v.toObject();
         const QString lrc = o[QStringLiteral("syncedLyrics")].toString();
         const double off = std::abs(o[QStringLiteral("duration")].toDouble() - durMs / 1000.0);
-        if (!lrc.isEmpty() && off <= 3)
+        if (const QString words = off <= 1.5 ? worded(o) : QString(); !words.isEmpty())
+            fit.append({off - 10, words});
+        else if (!lrc.isEmpty() && off <= 3)
             fit.append({off, lrc});
     }
     std::stable_sort(fit.begin(), fit.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -481,6 +579,13 @@ bool Loader::load()
     m_song.shift = std::clamp(o[QStringLiteral("shift")].toInt(), -20000, 20000);
     m_song.at = qint64(o[QStringLiteral("at")].toDouble());
     m_song.searched = o[QStringLiteral("searched")].toBool();
+    // Запомнено до того, как мы узнали про время слов: спросить заново. Выбранный человеком вариант не трогаем
+    if (o[QStringLiteral("v")].toInt() < 2 && m_song.pick == 0)
+    {
+        m_song.found.clear();
+        m_song.searched = false;
+        m_song.at = 0;
+    }
     return true;
 }
 
@@ -496,7 +601,7 @@ void Loader::save() const
     if (!f.open(QIODevice::WriteOnly))
         return;
     f.write(QJsonDocument(QJsonObject{{QStringLiteral("found"), QJsonArray::fromStringList(m_song.found)}, {QStringLiteral("pick"), m_song.pick}, {QStringLiteral("shift"), m_song.shift},
-                                      {QStringLiteral("at"), double(m_song.at)}, {QStringLiteral("searched"), m_song.searched}})
+                                      {QStringLiteral("at"), double(m_song.at)}, {QStringLiteral("searched"), m_song.searched}, {QStringLiteral("v"), 2}})
                 .toJson(QJsonDocument::Compact));
     f.commit();
     const QFileInfoList all = dir.entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Time);
@@ -523,6 +628,13 @@ QStringList selfTest()
     check(b.size() == 2 && b[0].at == 4000 && b[1].at == 29000, "повтор строки и сдвиг из файла");
     const QList<Line> c = parse(QStringLiteral("[00:05.00]<00:05.00>Hello <00:06.00>big <00:07.50>world<00:08.00>"), 60000);
     check(c.size() == 1 && c[0].text == QLatin1String("Hello big world") && c[0].words.size() == 3 && c[0].words[1].at == 6000 && c[0].words[2].till == 8000, "время по словам");
+    check(c.size() == 1 && c[0].exact && !a.isEmpty() && !a[0].exact, "отмеченное время слов отличаем от догадки");
+    const QString yaml = QStringLiteral("version: \'1.0\'\nmetadata:\n  title: x\nlines:\n- text: It\'s за рік\n  start_ms: 5000\n  end_ms: 7000\n  words:\n  - text: \'It\'\'s \'\n    start_ms: 5000\n"
+                                        "  - text: \"за \"\n    start_ms: 5600\n  - text: рік\n    start_ms: 6100\n- text: \'Так: да\'\n  start_ms: 12000\nplain: |-\n  text: лишнее\n");
+    const QList<Line> y = parse(fromLyricsfile(yaml), 60000);
+    check(y.size() == 3 && y[0].exact && y[0].text == QStringLiteral("It\'s за рік") && y[0].words[1].at == 5600 && y[0].words[2].till == 7000 && y[1].text.isEmpty() && y[1].at == 7000
+              && !y[2].exact && y[2].text == QStringLiteral("Так: да") && y[2].at == 12000, "lyricsfile: время слов, кавычки, проигрыш");
+    check(fromLyricsfile(QStringLiteral("lines:\n- text: a b\n  start_ms: 100\n")).isEmpty() && fromLyricsfile(QString()).isEmpty(), "lyricsfile без времени слов");
     const QList<Line> d = parse(QStringLiteral("[00:05.00]夜に駆ける"), 60000);
     check(d.size() == 1 && d[0].words.size() == 5 && !d[0].words[1].gap && d[0].text == QStringLiteral("夜に駆ける"), "иероглифы без пробелов");
     check(parse(QStringLiteral("просто текст\nбез времени"), 60000).isEmpty() && parse(QString(), 0).isEmpty(), "без времени — нет строк");

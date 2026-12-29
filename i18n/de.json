@@ -3158,5 +3158,10 @@
 "3156": "Wort für Wort",
 "3157": "Ganze Zeile",
 "3158": "Songtext über der Taskleiste",
-"3159": "Niederschlag unwahrscheinlich"
+"3159": "Niederschlag unwahrscheinlich",
+"3160": "Versatz des Songtexts",
+"3161": "Für alle Songs. Läuft der Text voraus, nach rechts schieben: In kabellosen Kopfhörern kommt der Ton verzögert an.",
+"3162": "songtext voraus verzögerung versatz kopfhörer bluetooth früher später synchron",
+"3163": "Versatz für alle Songs…",
+"3164": "Wort für Wort, wenn der Text Zeiten für jedes Wort enthält. Sonst leuchtet die ganze Zeile."
 }

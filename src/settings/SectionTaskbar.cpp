@@ -230,8 +230,11 @@ namespace
              TXT("Строки песни в такт музыке, над «Плеером» или капсулой. Название, исполнитель и длина трека уходят на сайт lrclib.net, оттуда приходит текст. Если текста нет, панелька не появляется."),
              TXT("текст песни слова караоке музыка плеер строки lyrics интернет")},
             {QStringLiteral("taskbar.lyricsLight"), TXT("Как светится текст песни"),
-             TXT("Свет идёт по словам вслед за голосом или горит вся строка сразу."),
+             TXT("По словам — если в тексте отмечено время каждого слова. Если нет, загорается вся строка."),
              TXT("текст песни слова строка подсветка караоке")},
+            {QStringLiteral("taskbar.lyricsDelay"), TXT("Сдвиг текста песни"),
+             TXT("Для всех песен сразу. Текст спешит — двигайте вправо: в беспроводных наушниках звук запаздывает."),
+             TXT("текст песни спешит отстаёт задержка наушники bluetooth раньше позже синхронизация")},
             {QStringLiteral("taskbar.capsule"), TXT("Капсула"),
              TXT("Один остров для всего, что происходит: громкость, музыка, таймер, снимок экрана, наушники. Он сам меняет размер, соседи стоят на месте. Музыка появляется здесь, если на панели нет «Плеера». Нет места — событие покажет карточка сверху."),
              TXT("капсула остров событий громкость музыка таймер карточка динамический")},
@@ -1262,6 +1265,12 @@ namespace
         ctx.bindCombo(lyricsLightRow, IntField{[](const Settings& s) { return s.taskbarLyricsLight; }, [](Settings& s, int v) { s.taskbarLyricsLight = v; }, nullptr},
                       {TXT("По словам"), TXT("Вся строка")});
         ctx.enableWhen(lyricsLightRow, [](const Settings& s) { return s.taskbarEnabled && s.taskbarLyrics; });
+        SettingRow* lyricsDelayRow = items->addRow(idx["taskbar.lyricsDelay"]);
+        ctx.bindSlider(lyricsDelayRow, &Settings::taskbarLyricsDelay, -20, 20)->setFormatter([](int v) {
+            const QString sec = Lang::locale().toString(std::abs(v) / 10.0, 'f', 1);
+            return TXT("%1 с").arg(v == 0 ? QStringLiteral("0") : (v > 0 ? QStringLiteral("+") : QStringLiteral("−")) + sec);
+        });
+        ctx.enableWhen(lyricsDelayRow, [](const Settings& s) { return s.taskbarEnabled && s.taskbarLyrics; });
 
         // ---- Свои островки ----
         SettingRow* mineRow = mine->addRow(idx["taskbar.islands"]);
@@ -1573,6 +1582,7 @@ namespace
         s.taskbarGraphs = d.taskbarGraphs;
         s.taskbarLyrics = d.taskbarLyrics;
         s.taskbarLyricsLight = d.taskbarLyricsLight;
+        s.taskbarLyricsDelay = d.taskbarLyricsDelay;
         s.taskbarCapsIsland = d.taskbarCapsIsland;
         s.taskbarColorIsland = d.taskbarColorIsland;
         s.taskbarShelf = d.taskbarShelf;

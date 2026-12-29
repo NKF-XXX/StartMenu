@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <functional>
 
-// Текст песни по строкам со временем. Порядок поиска: своя папка с .lrc → кэш → lrclib.net.
+// Текст песни по строкам со временем. Порядок поиска: своя папка с .lrc → кэш → lrclib.net (сначала текст, где отмечено каждое слово).
 // В интернет уходят только название, исполнитель и длина трека, и только если функция включена.
 namespace Lyrics
 {
@@ -21,9 +21,11 @@ struct Line
     qint64 at = 0;
     QString text;                 // пусто — проигрыш
     QList<Word> words;
+    bool exact = false;           // время слов отмечено в файле, а не прикинуто по их длине
 };
 
 QList<Line> parse(const QString& lrc, qint64 durMs);
+QString fromLyricsfile(const QString& yaml);               // «lyricsfile» от lrclib → LRC с временем слов; пусто — слов со временем нет
 int lineAt(const QList<Line>& lines, qint64 pos);          // -1 — первая строка ещё не началась
 QString cleanTitle(const QString& title);                  // без «(Official Video)», «- Remastered 2011»
 QString cleanArtist(const QString& artist);                // без « - Topic», «VEVO»

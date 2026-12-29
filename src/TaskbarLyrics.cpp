@@ -78,9 +78,10 @@ void TaskbarWindow::syncLyrics()
     now.open = s.playerPresent && !music.isEmpty() && isVisible() && !m_fullscreen && !m_gameShow && !focusOn() && !m_dragging && !m_resizing && !m_freeDrag && m_hide.off <= 0
                && m_hide.state.shown && !m_menuOpen && !QApplication::activePopupWidget() && !Flyout::current() && !(m_previewWin && m_previewWin->isVisible());
     now.playing = s.playing;
-    now.pos = s.posMs + m_lyrics->shift();
+    const int shift = m_lyrics->shift() - Settings::get().taskbarLyricsDelay * 100; // своё у песни и общее для всех
+    now.pos = s.posMs + shift;
     if (s.durMs > 0)
-        now.pos = TaskbarAnim::shownPos(s.posMs, s.durMs, s.playing && s.posStamp > 0, QDateTime::currentMSecsSinceEpoch() - s.posStamp, 0) + m_lyrics->shift();
+        now.pos = TaskbarAnim::shownPos(s.posMs, s.durMs, s.playing && s.posStamp > 0, QDateTime::currentMSecsSinceEpoch() - s.posStamp, 0) + shift;
     now.music = toGlobal(music);
     now.bar = toGlobal(QRect(0, m_layout.top, width(), height() - m_layout.top));
     now.below = Settings::get().panelOut().y() < 0;
@@ -119,6 +120,9 @@ void TaskbarWindow::addLyricsMenu(QMenu& sub)
         sub.addAction(TXT("Текст не найден"))->setEnabled(false);
         sub.addSeparator();
     }
+    connect(sub.addAction(TXT("Сдвиг для всех песен…")), &QAction::triggered, this, [] {
+        WinShell::startSelf({QStringLiteral("--settings"), QStringLiteral("--open"), QStringLiteral("taskbar.lyricsDelay")});
+    });
     connect(sub.addAction(TXT("Папка со своими текстами (.lrc)")), &QAction::triggered, this, [] {
         QDir().mkpath(Lyrics::folder());
         WinShell::open(QDir::toNativeSeparators(Lyrics::folder()));

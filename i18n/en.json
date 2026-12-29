@@ -3158,5 +3158,10 @@
 "3156": "Word by word",
 "3157": "Whole line",
 "3158": "Lyrics above the taskbar",
-"3159": "Precipitation unlikely"
+"3159": "Precipitation unlikely",
+"3160": "Lyrics offset",
+"3161": "For all songs at once. If the lyrics run ahead, move right: sound is delayed in wireless headphones.",
+"3162": "lyrics ahead behind delay offset headphones bluetooth earlier later sync",
+"3163": "Offset for all songs…",
+"3164": "Word by word when the lyrics have a time for each word. Otherwise the whole line lights up."
 }

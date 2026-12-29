@@ -4012,7 +4012,7 @@ int main(int argc, char* argv[])
             s = Settings();
             s.theme = a.contains(QStringLiteral("--light")) ? 1 : 0;
             s.apply();
-            const QList<Lyrics::Line> song = Lyrics::parse(QStringLiteral("[00:06.00]Город гаснет за стеклом\n[00:10.00]И никто не спросит, где мы были до утра и сколько лет\n[00:15.00]\n[00:20.00]Это бьётся тишина"), 40000);
+            const QList<Lyrics::Line> song = Lyrics::parse(QStringLiteral("[00:06.00]<00:06.00>Город <00:06.60>гаснет <00:07.30>за <00:07.60>стеклом<00:08.50>\n[00:10.00]И никто не спросит, где мы были до утра и сколько лет\n[00:15.00]\n[00:20.00]Это бьётся тишина"), 40000);
             const QList<QPair<int, int>> shots{{0, 120}, {0, 1500}, {5900, 200}, {5900, 1400}, {9400, 700}, {9400, 2600}, {14500, 1500}, {21000, 1200}}; // с какого места песни и сколько прожить
             QImage sheet(560, int(shots.size()) * 110, QImage::Format_ARGB32_Premultiplied);
             sheet.fill(s.theme == 1 ? QColor(0xB8, 0xC8, 0xD4) : QColor(0x2E, 0x4C, 0x5E));

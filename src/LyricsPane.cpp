@@ -150,6 +150,7 @@ LyricsPane::LineView& LyricsPane::view(int key, const QList<Lyrics::Word>& words
             return l;
     LineView l;
     l.key = key;
+    const bool exact = key >= 0 && key < m_lines.size() && m_lines[key].exact;
     const QFont f = m_font;
     const QFontMetricsF fm(f);
     if (words.isEmpty())
@@ -159,7 +160,7 @@ LyricsPane::LineView& LyricsPane::view(int key, const QList<Lyrics::Word>& words
         WordView v;
         v.w = fm.horizontalAdvance(x.text);
         v.path.addText(QPointF(-v.w / 2, (fm.ascent() - fm.descent()) / 2), f, x.text);
-        v.at = x.at;
+        v.at = exact ? x.at : -1; // время слова неизвестно — светится вся строка: догадка расходится с певцом
         v.till = x.till;
         v.rtl = rtl;
         l.words.push_back(std::move(v));
