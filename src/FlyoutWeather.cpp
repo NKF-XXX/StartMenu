@@ -450,14 +450,24 @@ void WeatherFlyout::paintHead(QPainter& p)
     QString when = isToday() ? TXT("Сегодня") : loc.standaloneDayName(day().dayOfWeek());
     if (!when.isEmpty())
         when[0] = when[0].toUpper();
+    QString at; // час под мышью — отдельно, жирным
     if (m_hour >= 0)
-        when += QStringLiteral(", ") + hourText(h.hour);
+    {
+        when += QStringLiteral(", ");
+        at = hourText(m_hour);
+    }
     else if (isToday()) // сеть молчит больше часа — честно говорим, от какого времени данные
         when = m_now.toSecsSinceEpoch() - m_at > 3600 ? TXT("Данные от %1").arg(QDateTime::fromSecsSinceEpoch(m_at).toString(QStringLiteral("dd.MM HH:mm"))) : when + QStringLiteral(", ") + TXT("сейчас");
+    const QFont strong = numFont(13, true);
+    const int aw = at.isEmpty() ? 0 : QFontMetrics(strong).horizontalAdvance(at) + 3;
+    p.setFont(strong);
+    p.setPen(text);
+    p.drawText(QRect(W - aw, NoteY, aw, NoteH), Qt::AlignRight | Qt::AlignVCenter, at);
     p.setFont(textFont(12));
     p.setPen(sub);
-    const int ww = std::min(p.fontMetrics().horizontalAdvance(when), W / 2);
-    p.drawText(QRect(W - ww, NoteY, ww, NoteH), Qt::AlignRight | Qt::AlignVCenter, p.fontMetrics().elidedText(when, Qt::ElideRight, ww));
+    // +3: у строки ровно по своей ширине Qt срезает конец многоточием
+    const int nw = std::min(p.fontMetrics().horizontalAdvance(when) + 3, W / 2), ww = nw + aw;
+    p.drawText(QRect(W - ww, NoteY, nw, NoteH), Qt::AlignRight | Qt::AlignVCenter, p.fontMetrics().elidedText(when, Qt::ElideRight, nw));
     p.setFont(textFont(13, from >= 0));
     p.setPen(from >= 0 ? text : sub);
     p.drawText(QRect(0, NoteY, W - ww - 10, NoteH), Qt::AlignLeft | Qt::AlignVCenter, p.fontMetrics().elidedText(rain, Qt::ElideRight, W - ww - 10));
@@ -557,14 +567,25 @@ void WeatherFlyout::paintChart(QPainter& p)
         const bool now = m_hour < 0 && isToday();
         label(x, y - 24, deg(now ? m_temp : hourData(shownHour()).t), numFont(13, true), withAlpha(text, s.on));
     }
+    // Время под линией едет вместе с ней; цифры оси рядом с ним гаснут
+    const QFont timeFont = numFont(13, true);
+    const QString time = m_hour >= 0 ? hourText(m_hour) : m_now.time().toString(QStringLiteral("HH:mm"));
+    const double timeW = QFontMetrics(timeFont).horizontalAdvance(time) + 4;
+    const double timeX = std::clamp(xOf(s.x) - timeW / 2, 0.0, W - timeW);
     p.setFont(tiny);
-    p.setPen(sub);
     for (const int h : {0, 6, 12, 18, 24})
     {
-        const QRectF r(xOf(h) - 20, ChartH + 3, 40, AxisH - 4);
-        h == 0 ? p.drawText(QRectF(xOf(0), r.y(), 40, r.height()), Qt::AlignLeft | Qt::AlignVCenter, QStringLiteral("0"))
-               : h == 24 ? p.drawText(QRectF(xOf(24) - 40, r.y(), 40, r.height()), Qt::AlignRight | Qt::AlignVCenter, QStringLiteral("24"))
-                         : p.drawText(r, Qt::AlignCenter, QString::number(h));
+        const QString t = QString::number(h);
+        const double w = p.fontMetrics().horizontalAdvance(t) + 2, x = std::clamp(xOf(h) - w / 2, SidePad, W - SidePad - w);
+        const double gap = std::max(timeX - (x + w), x - (timeX + timeW));
+        p.setPen(withAlpha(sub, sub.alphaF() * (1 - s.on * (1 - std::clamp((gap - 4) / 10, 0.0, 1.0)))));
+        p.drawText(QRectF(x, ChartH + 3, w, AxisH - 4), Qt::AlignCenter, t);
+    }
+    if (s.on > 0.01)
+    {
+        p.setFont(timeFont);
+        p.setPen(withAlpha(text, s.on));
+        p.drawText(QRectF(timeX, ChartH + 1, timeW, AxisH), Qt::AlignCenter, time);
     }
     p.restore();
 }
