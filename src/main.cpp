@@ -2103,7 +2103,7 @@ int main(int argc, char* argv[])
                         qlPaused.mine = qlPaused.fresh = true;
                         check(Media::pickSource(V{qlPaused}) == 0 && Media::pickSource(V{qlPaused, spotPaused}) == 1, "плеер: только что поставили на паузу — ещё виден, музыка важнее");
                     }
-                    for (const QString& e : Lyrics::selfTest() + CalendarFeed::selfTest() + DayStats::selfTest() + Energy::selfTest() + ProcStats::selfTest() + EnergyFlyout::selfTest() + ScreenText::selfTest() + RecentFiles::selfTest() + MonitorFlyout::selfTest(lookForSettings(Settings::get())))
+                    for (const QString& e : Lyrics::selfTest() + LyricsPane::selfTest() + CalendarFeed::selfTest() + DayStats::selfTest() + Energy::selfTest() + ProcStats::selfTest() + EnergyFlyout::selfTest() + ScreenText::selfTest() + RecentFiles::selfTest() + MonitorFlyout::selfTest(lookForSettings(Settings::get())))
                         check(false, qPrintable(e));
                     for (const QString& e : WorkLogic::selfTest())
                         check(false, qPrintable(e));

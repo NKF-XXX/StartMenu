@@ -35,6 +35,7 @@ public:
     void setTrack(const QString& title, const QString& artist, bool intro); // intro — коротко показать название
     void setLines(const QList<Lyrics::Line>& lines);
     void sync(const Now& now);
+    static QStringList selfTest();
     void vanish();                    // сразу, без движения
     QImage shot(const Now& now, int ms, qreal dpr); // снимок: прожить столько мс от этого состояния
 
@@ -107,7 +108,8 @@ private:
     std::vector<LineView> m_views;
     std::vector<Kick> m_kicks;
     Spring m_w{230, 230, 21}, m_h{44, 260, 21}, m_up{0, 210, 19}, m_hop{0, 420, 15}, m_x{0, 230, 24};
-    double m_avg = 0, m_prev = 0, m_since = 1000;
+    double m_avg = -1, m_dev = 0.05, m_prev = 0, m_since = 1000;
     QRect m_rect;
+    bool m_moved = true;
     FrameTicker m_tick;
 };

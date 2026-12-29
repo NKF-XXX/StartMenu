@@ -300,13 +300,17 @@ void LyricsPane::beat(double ms)
     const double lv = level && m_now.playing ? level() : -1;
     if (lv < 0)
         return;
+    if (m_avg < 0) // первый замер — не удар
+        m_avg = m_prev = lv;
     m_avg += (lv - m_avg) * (1 - std::exp(-ms / 420));
     const double over = lv - m_avg, rise = lv - m_prev;
     m_prev += (lv - m_prev) * (1 - std::exp(-ms / 60));
-    if (over < 0.1 || rise < 0.05 || m_since < 260)
+    m_dev += (std::abs(over) - m_dev) * (1 - std::exp(-ms / 1500));
+    // Порог — от того, как сильно громкость гуляет обычно: у плотной музыки удары едва выше среднего
+    if (over < std::max(0.012, m_dev * 0.9) || rise < std::max(0.008, m_dev * 0.35) || m_since < 260)
         return;
     m_since = 0;
-    const double force = std::clamp(0.4 + over * 1.6, 0.4, 1.0);
+    const double force = std::clamp(0.3 + 0.25 * over / std::max(0.012, m_dev), 0.4, 1.0);
     m_hop.v += 95 * force;
     const double pos = position();
     for (const LineView& l : m_views)
@@ -367,7 +371,17 @@ bool LyricsPane::step(double ms)
         vanish();
         return false;                 // разбудит sync
     }
-    moveWindow();
+    // Всё улеглось и свет никуда не идёт — кадр был бы таким же
+    const double pos = position();
+    const auto still = [](const Spring& s) { return std::abs(s.to - s.x) < 0.02 && std::abs(s.v) < 0.3; };
+    bool moves = !isVisible() || !still(m_w) || !still(m_h) || !still(m_up) || !still(m_hop) || !still(m_x);
+    for (const LineView& l : m_views)
+        for (const WordView& w : l.words)
+            moves = moves || l.leaving || w.wait > 0 || !still(w.x) || !still(w.y) || !still(w.s) || !still(w.o) || !still(w.hop) || !still(w.lift) || !still(w.bright)
+                    || (!m_now.wholeLine && w.at >= 0 && pos >= w.at - ms && pos <= w.till + ms * 2);
+    if (moves || m_moved)
+        moveWindow();
+    m_moved = moves;                  // после остановки — ещё один, последний кадр
     // На паузе всё улеглось — стоим; sync разбудит
     if (!m_now.playing && m_hop.rest() && m_up.rest() && m_w.rest() && m_h.rest() && m_views.size() <= 2)
         return m_pause < 900;
@@ -536,4 +550,38 @@ QImage LyricsPane::shot(const Now& now, int ms, qreal dpr)
     render(&out, {}, {}, QWidget::DrawChildren);
     m_sim = -1;
     return out;
+}
+
+QStringList LyricsPane::selfTest()
+{
+    QStringList bad;
+    // Сколько ударов поймано за 10 с при 120 в минуту; depth — насколько удар громче остального
+    const auto hits = [](double depth) {
+        LyricsPane pane(nullptr);
+        pane.setTextFont(QFont());
+        pane.setLines(Lyrics::parse(QStringLiteral("[00:00.00]Раз два три\n[00:20.00]Четыре"), 40000));
+        Now now;
+        now.open = now.playing = true;
+        now.music = QRect(400, 1000, 260, 44);
+        now.bar = QRect(0, 1000, 1920, 50);
+        pane.m_now = now;
+        pane.m_sim = 0;
+        double t = 0;
+        pane.level = [&t, depth] { return 1 - depth + depth * std::exp(-std::fmod(std::floor(t / 40) * 40, 500) / 90); }; // замер раз в 40 мс, как на панели
+        int n = 0;
+        for (; t < 10000; t += 8)
+        {
+            const double was = pane.m_since;
+            pane.advance(8);
+            pane.m_sim += 8;
+            n += pane.m_since < was;
+        }
+        return n;
+    };
+    for (const double depth : {0.8, 0.3, 0.08})
+        if (const int n = hits(depth); n < 16 || n > 22)
+            bad << QStringLiteral("текст песни: поймано ударов %1 из 20 при глубине %2").arg(n).arg(depth);
+    if (const int n = hits(0); n > 0)
+        bad << QStringLiteral("текст песни: ровный звук дал ударов: %1").arg(n);
+    return bad;
 }
