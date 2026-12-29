@@ -6,7 +6,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)'), save = navigator.co
 const L = (e, r) => D.lang === 'ru' ? r : e;
 function source() { const s = `images/2.0/hero_${D.lang === 'ru' ? 'ru' : 'en'}.mp4`; if (v.getAttribute('src') === s) return; const t = v.currentTime; v.src = s; if (t) v.currentTime = t; label(); go(); }
 function label() { const p = off; lang.textContent = L('Русский', 'English'); lang.lang = L('ru', 'en'); b.innerHTML = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="${p ? 'M7 4.500v15l12-7.500z' : 'M7 5h3.500v14H7zM13.500 5H17v14h-3.500z'}"/></svg>`; b.setAttribute('aria-label', p ? L('Play the film', 'Включить ролик') : L('Pause the film', 'Остановить ролик')); b.parentNode.classList.toggle('off', p);
-  v.setAttribute('aria-label', L('A short film: the logo turns into the menu, then the player, widgets, taskbar, timer and styles', 'Короткий ролик: логотип превращается в меню, затем плеер, виджеты, панель, таймер и стили')); }
+  v.setAttribute('aria-label', L('A short film: the logo turns into the menu, then the player, widgets, taskbar, islands, timer and styles', 'Короткий ролик: логотип превращается в меню, затем плеер, виджеты, панель, островки, таймер и стили')); }
 const lang = document.getElementById('flang'); lang.onclick = () => document.querySelector('#bar [data-act=lang]').click();
 function go() { if (seen && !off && !document.hidden) v.play().catch(() => {}); else v.pause(); }
 b.onclick = () => { off = !off; label(); go(); };
