@@ -2,6 +2,7 @@
 #include "Cities.h"
 #include "DropWindow.h"
 #include "FlyoutDay.h"
+#include "FlyoutWeather.h"
 #include "Lang.h"
 #include "Theme.h"
 #include "WaitLogic.h"
@@ -41,6 +42,7 @@ namespace
     constexpr int FootH = 22;
     constexpr int ZoneRowH = 22;        // строка города под датой
     constexpr int ForecastH = 76;       // полоса прогноза под датой
+    constexpr int MoreH = 30;           // «Подробная погода» под прогнозом
 
     QColor withAlpha(QColor c, qreal a)
     {
@@ -95,6 +97,52 @@ namespace
     private:
         FIcon m_icon;
         QString m_text;
+    };
+
+    // «Подробная погода» под прогнозом: стрелка в ту сторону, куда откроется окно
+    class MoreButton : public FlyoutItem
+    {
+    public:
+        explicit MoreButton(Flyout* owner)
+            : FlyoutItem(owner)
+        {
+            setOpen(false);
+        }
+        void setOpen(bool on)
+        {
+            m_open = on;
+            setAccessibleName(text());
+            update();
+        }
+
+    protected:
+        QString text() const { return m_open ? TXT("Свернуть погоду") : TXT("Подробная погода"); }
+        void paintEvent(QPaintEvent*) override
+        {
+            QPainter p(this);
+            p.setRenderHint(QPainter::Antialiasing);
+            p.setRenderHint(QPainter::TextAntialiasing);
+            if (hotK() > 0 || down())
+            {
+                QColor c = owner()->plateColor(1, down() ? 1 : 0);
+                c.setAlphaF(c.alphaF() * std::max(hotK(), down() ? 1.0 : 0.0));
+                p.setPen(Qt::NoPen);
+                p.setBrush(c);
+                p.drawRoundedRect(QRectF(rect()), owner()->rowRadius(), owner()->rowRadius());
+            }
+            const QFont f = owner()->textFont(12);
+            const QString t = QFontMetrics(f).elidedText(text(), Qt::ElideRight, width() - 32);
+            const int tw = QFontMetrics(f).horizontalAdvance(t);
+            const qreal x = (width() - 18 - tw) / 2.0;
+            const QColor c = hot() ? Theme::TextColor.color() : Theme::SubText.color();
+            drawFlyoutIcon(p, m_open ? FIcon::ChevronRight : FIcon::ChevronLeft, QRectF(x, (height() - 12) / 2.0, 12, 12), c);
+            p.setFont(f);
+            p.setPen(c);
+            p.drawText(QRectF(x + 18, 0, tw + 2, height()), Qt::AlignLeft | Qt::AlignVCenter, t);
+        }
+
+    private:
+        bool m_open = false;
     };
 
     // Кнопка под сеткой: значок и подпись по центру
@@ -178,6 +226,9 @@ CalendarFlyout::CalendarFlyout(const TaskbarLook& look, bool weekNumbers, const 
         m_hasMeetings = true;
         setMeetings(*meetings);
     }
+    m_detail = WeatherFlyout::available(weather, m_now.date());
+    if (m_detail)
+        m_off += MoreH;
     const QPoint o = innerOrigin();
     auto place = [&o](QWidget* w, const QRect& r) { w->setGeometry(r.translated(o)); };
 
@@ -213,6 +264,13 @@ CalendarFlyout::CalendarFlyout(const TaskbarLook& look, bool weekNumbers, const 
     place(m_today, QRect(W - 148, m_off + HeadY, 74, HeadH));
     connect(m_today, &FlyoutLink::clicked, this, &CalendarFlyout::showToday);
 
+    if (m_detail)
+    {
+        m_more = new MoreButton(this);
+        place(m_more, QRect(0, m_top + LineY + ForecastH - 1, W, MoreH - 3));
+        connect(m_more, &FlyoutItem::clicked, this, [this] { openWeather(); });
+    }
+
     m_life.start();
     m_growing.setTimerType(Qt::PreciseTimer);
     m_growing.setInterval(8);
@@ -235,6 +293,8 @@ CalendarFlyout::CalendarFlyout(const TaskbarLook& look, bool weekNumbers, const 
             if (n.date() != was && day->day() == was) // смотрели «сегодня» — и после полуночи сегодня
                 day->setDay(n.date());
         }
+        if (WeatherFlyout* wx = weatherWindow())
+            wx->setNow(n);
         if (n.date() != was)
             syncLinks();
         update();
@@ -344,6 +404,45 @@ void CalendarFlyout::openDay(const QDate& day)
         w->focusText();
     }
     update();
+}
+
+WeatherFlyout* CalendarFlyout::weatherWindow() const
+{
+    return m_wx && !m_wx->closing() ? m_wx.data() : nullptr;
+}
+
+void CalendarFlyout::syncMore()
+{
+    if (m_more)
+        static_cast<MoreButton*>(m_more)->setOpen(weatherWindow());
+    update();
+}
+
+void CalendarFlyout::openWeather(const QDate& day)
+{
+    if (!m_detail)
+        return;
+    if (WeatherFlyout* w = weatherWindow())
+    {
+        if (!day.isValid() || day == w->day())
+            w->closeAnimated();
+        else
+            w->setDay(day);
+        syncMore();
+        return;
+    }
+    if (const DayFlyout* open = dayWindow(); open && open->held()) // открыт выбор файла
+        return;
+    auto* w = new WeatherFlyout(look(), m_now, m_weather, m_room);
+    w->attach(this); // открытое окошко дня уступает место
+    if (day.isValid())
+        w->setDay(day);
+    connect(w, &WeatherFlyout::dayChanged, this, qOverload<>(&QWidget::update));
+    connect(w, &Flyout::closed, this, &CalendarFlyout::syncMore);
+    m_wx = w;
+    if (isVisible())
+        w->popupBeside(this);
+    syncMore();
 }
 
 CalendarFlyout::Summary CalendarFlyout::summary() const
@@ -474,11 +573,13 @@ void CalendarFlyout::mouseMoveEvent(QMouseEvent* e)
     const QPoint pt = e->position().toPoint() - innerOrigin();
     const QPoint cell = cellAt(pt);
     const bool sum = summaryRect().contains(pt);
-    if (cell != m_hoverCell || sum != m_sumHover)
+    const int fc = forecastAt(pt);
+    if (cell != m_hoverCell || sum != m_sumHover || fc != m_hoverFc)
     {
+        m_hoverFc = fc;
         m_hoverCell = cell;
         m_sumHover = sum;
-        sum ? setCursor(Qt::PointingHandCursor) : unsetCursor();
+        sum || fc >= 0 ? setCursor(Qt::PointingHandCursor) : unsetCursor();
         update();
     }
 }
@@ -494,6 +595,8 @@ void CalendarFlyout::mouseReleaseEvent(QMouseEvent* e)
     const QPoint pt = e->position().toPoint() - innerOrigin();
     if (const QPoint cell = cellAt(pt); cell.x() >= 0)
         openDay(FlyoutCal::gridStart(shownFirst(), firstDow()).addDays(cell.x() * 7 + cell.y()));
+    else if (const int fc = forecastAt(pt); fc >= 0)
+        openWeather(QDate::fromString(forecast()[fc].date, Qt::ISODate));
     else if (summaryRect().contains(pt))
     {
         goTo(today());
@@ -508,6 +611,7 @@ void CalendarFlyout::leaveEvent(QEvent* e)
 {
     m_hoverCell = QPoint(-1, -1);
     m_sumHover = false;
+    m_hoverFc = -1;
     unsetCursor();
     update();
     QWidget::leaveEvent(e);
@@ -525,7 +629,32 @@ void CalendarFlyout::setWeather(const WeatherWidget::Cached& w)
     if (!w.ok || !m_weather.ok) // окно открылось без погоды: на ходу его не растягиваем, прогноз будет в следующий раз
         return;
     m_weather = w;
+    if (WeatherFlyout* wx = weatherWindow())
+        wx->setWeather(w);
     update();
+}
+
+QList<WeatherWidget::Day> CalendarFlyout::forecast() const
+{
+    QList<WeatherWidget::Day> days;
+    for (const WeatherWidget::Day& d : m_weather.w.days)
+        if (QDate::fromString(d.date, Qt::ISODate) >= today())
+            days << d;
+    return days;
+}
+
+QRect CalendarFlyout::forecastRect(int i) const
+{
+    const int n = m_weather.ok && m_detail ? static_cast<int>(forecast().size()) : 0;
+    return i >= 0 && i < n ? QRect(i * W / n, m_top + LineY + 4, W / n, ForecastH - 7) : QRect();
+}
+
+int CalendarFlyout::forecastAt(const QPoint& pt) const
+{
+    for (int i = 0; !forecastRect(i).isEmpty(); ++i)
+        if (forecastRect(i).contains(pt))
+            return i;
+    return -1;
 }
 
 // Под датой — время в других городах: «Москва  на 4 ч меньше … 18:24»
@@ -585,16 +714,20 @@ void CalendarFlyout::paintWeather(QPainter& p, int left)
     p.drawText(QRect(W / 2, SubY, W - W / 2, 18), Qt::AlignRight | Qt::AlignVCenter,
                old ? TXT("Данные от %1").arg(QDateTime::fromSecsSinceEpoch(m_weather.at).toString(QStringLiteral("dd.MM HH:mm"))) : TXT("Ощущается %1").arg(deg(w.feels)));
 
-    QList<WeatherWidget::Day> days;
-    for (const WeatherWidget::Day& d : w.days)
-        if (QDate::fromString(d.date, Qt::ISODate) >= today())
-            days << d;
+    const QList<WeatherWidget::Day> days = forecast();
     const int n = static_cast<int>(days.size());
+    const WeatherFlyout* wx = weatherWindow();
     for (int i = 0; i < n; ++i)
     {
         const QDate d = QDate::fromString(days[i].date, Qt::ISODate);
         const QRect col(i * W / n, m_top + LineY + 9, W / n, ForecastH - 12);
         const bool isToday = d == today();
+        if (const bool on = wx && wx->day() == d; m_detail && (on || i == m_hoverFc)) // день, открытый рядом, и день под мышью
+        {
+            p.setPen(Qt::NoPen);
+            p.setBrush(plateColor(i == m_hoverFc ? 1 : 0, 0));
+            p.drawRoundedRect(QRectF(forecastRect(i)).adjusted(1, 0, -1, 0), rowRadius(), rowRadius());
+        }
         p.setFont(textFont(11, isToday));
         p.setPen(isToday ? text : sub);
         p.drawText(QRect(col.left(), col.top(), col.width(), 14), Qt::AlignCenter, isToday ? TXT("Сегодня") : capFirst(loc.toString(d, QStringLiteral("ddd"))));
@@ -610,7 +743,8 @@ void CalendarFlyout::paintWeather(QPainter& p, int left)
         p.drawText(QRect(x + fm.horizontalAdvance(mx), y, 60, 16), Qt::AlignLeft | Qt::AlignVCenter, mn);
     }
     p.setPen(QPen(withAlpha(sub, 0.25), 1));
-    p.drawLine(QPointF(0, m_top + LineY + ForecastH + 0.5), QPointF(W, m_top + LineY + ForecastH + 0.5));
+    const qreal under = m_top + LineY + ForecastH + (m_detail ? MoreH : 0) + 0.5;
+    p.drawLine(QPointF(0, under), QPointF(W, under));
 }
 
 void CalendarFlyout::paintEvent(QPaintEvent* e)
@@ -752,7 +886,7 @@ void CalendarFlyout::paintSummary(QPainter& p)
 
 QStringList CalendarFlyout::selfTest()
 {
-    QStringList bad = DayFlyout::selfTest();
+    QStringList bad = DayFlyout::selfTest() + WeatherFlyout::selfTest();
     const auto check = [&bad](bool ok, const char* what) {
         if (!ok)
             bad << QStringLiteral("календарь: ") + QString::fromUtf8(what);
@@ -906,6 +1040,68 @@ QStringList CalendarFlyout::selfTest()
             esc(cal);
             check(cal->closing(), "Esc: потом календарь");
         }
+        delete cal;
+    }
+    {
+        // Подробная погода: день прогноза, кнопка, колесо, соседство с окошком дня и Esc — настоящими событиями мыши
+        const QDateTime now(QDate(2026, 12, 15), QTime(14, 30));
+        WeatherWidget::Cached wc;
+        wc.ok = true;
+        wc.at = now.toSecsSinceEpoch();
+        for (int d = 0; d < 7; ++d)
+        {
+            WeatherWidget::FullDay f;
+            f.d = {now.date().addDays(d).toString(Qt::ISODate), 3, 10.0 + d, double(d)};
+            for (int h = 0; h < 24; ++h)
+                f.hours << WeatherWidget::Hour{h, double(h), double(h), 3, 0, 0, 5, 90, 50, 1};
+            wc.w.week << f;
+            if (d < 5)
+                wc.w.days << f.d;
+        }
+        const Plans::Data none;
+        WeatherWidget::Cached old = wc;
+        old.w.week.clear();
+        CalendarFlyout before(TaskbarLook(), false, &now, old, nullptr, {}, &none);
+        before.openWeather();
+        check(!before.weatherWindow() && !before.m_more && before.forecastRect(0).isEmpty(), "старый кэш — без подробной погоды");
+        auto* cal = new CalendarFlyout(TaskbarLook(), false, &now, wc, nullptr, {}, &none);
+        check(cal->height() == before.height() + MoreH, "место под кнопку погоды");
+        const auto click = [](QWidget* w, const QPoint& at) {
+            for (const QEvent::Type t : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease})
+            {
+                QMouseEvent e(t, QPointF(at), QPointF(at), Qt::LeftButton, t == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(w, &e);
+            }
+        };
+        const auto dayPoint = [cal](int i) { return cal->innerOrigin() + cal->forecastRect(i).center(); };
+        click(cal, dayPoint(2));
+        WeatherFlyout* wx = cal->weatherWindow();
+        check(wx && wx->day() == now.date().addDays(2), "щелчок по дню прогноза открывает его погоду");
+        click(cal, dayPoint(1));
+        check(wx && cal->weatherWindow() == wx && wx->day() == now.date().addDays(1), "другой день — то же окно");
+        if (wx)
+        {
+            QWheelEvent wheel(QPointF(5, 5), QPointF(5, 5), {}, QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(wx, &wheel);
+            check(wx->day() == now.date().addDays(2), "колесо вниз — следующий день");
+            check(!cal->grab().isNull(), "календарь рисуется с открытой погодой");
+        }
+        click(cal, dayPoint(2));
+        check(!cal->weatherWindow(), "тот же день ещё раз — закрыть");
+        click(cal->m_more, cal->m_more->rect().center());
+        check(cal->weatherWindow() && cal->weatherWindow()->day() == now.date(), "кнопка открывает сегодня");
+        cal->openDay(now.date());
+        check(cal->dayWindow() && !cal->weatherWindow(), "дела дня занимают место погоды");
+        cal->openWeather();
+        check(cal->weatherWindow() && !cal->dayWindow(), "погода занимает место дел дня");
+        const auto esc = [cal] {
+            QKeyEvent e(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QCoreApplication::sendEvent(cal, &e);
+        };
+        esc();
+        check(!cal->weatherWindow() && !cal->closing(), "Esc: сперва погода");
+        esc();
+        check(cal->closing(), "Esc: потом календарь с погодой");
         delete cal;
     }
     {

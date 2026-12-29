@@ -13,6 +13,7 @@
 // Календарь по клику на часы: крупное время, дата, номер недели, месяц (без COM и сети), колесо и стрелки листают.
 // Внизу — кнопки «Дело» и «Таймер», под ними строка про сегодня и «Параметры». Дела и встречи дня — в окошке рядом (DayFlyout): щелчок по дню или по строке.
 class DayFlyout;
+class WeatherFlyout;
 
 class CalendarFlyout : public Flyout
 {
@@ -35,6 +36,9 @@ public:
     void setMeetings(const QList<CalendarFeed::Meeting>& list);
     void openDay(const QDate& day);                 // окошко этого дня; повторно тот же день — закрыть
     DayFlyout* dayWindow() const;                   // nullptr — закрыто
+    void openWeather(const QDate& day = {});        // подробная погода рядом; тот же день повторно — закрыть, без дня — открыть или закрыть
+    WeatherFlyout* weatherWindow() const;           // nullptr — закрыто
+    QRect forecastRect(int i) const;                // i-й день прогноза в координатах содержимого; пусто — подробностей нет
     Summary summary() const;
     QRect summaryRect() const;                      // в координатах содержимого
     QRect dayRect(const QDate& day) const;          // клетка дня показанной сетки; пусто — дня на ней нет
@@ -63,6 +67,9 @@ private:
     QRect cellRect(int row, int col) const;
     QPoint cellAt(const QPoint& pt) const;          // {row, col} или {-1, -1}
     void paintWeather(QPainter& p, int left);       // left — где кончается дата, правее неё — погода
+    QList<WeatherWidget::Day> forecast() const;     // дни прогноза под датой, с сегодняшнего
+    int forecastAt(const QPoint& pt) const;         // -1 — не над днём
+    void syncMore();
     void paintZones(QPainter& p);
     void paintSummary(QPainter& p);
     Plans::Marks dashes(const QDate& day, const Plans::Marks& own) const; // чёрточки под числом, всего не больше трёх
@@ -88,6 +95,9 @@ private:
     QHash<QDate, int> m_busy;                       // сколько встреч в дне
     Plans::Data m_data;
     QPointer<DayFlyout> m_day;
+    QPointer<WeatherFlyout> m_wx;
+    bool m_detail = false;                          // есть подробная погода: под прогнозом кнопка
+    int m_hoverFc = -1;                             // день прогноза под мышью
     int m_room = 0;                                 // сколько по высоте есть окошку дня
     bool m_sumHover = false;
     QDateTime m_now;
@@ -98,6 +108,7 @@ private:
     FlyoutItem* m_next = nullptr;
     FlyoutItem* m_addPlan = nullptr;                // «＋ Дело»
     FlyoutItem* m_timerButton = nullptr;            // «Таймер»
+    FlyoutItem* m_more = nullptr;                   // «Подробная погода»
     FlyoutLink* m_settings = nullptr;
     FlyoutLink* m_today = nullptr;
     QTimer m_timer;

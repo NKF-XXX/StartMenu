@@ -3127,5 +3127,21 @@
 "3125": "Eine Linie der letzten halben Minute statt des Balkens, bei Monitor und Internetgeschwindigkeit. Ausschalten bringt Balken und Einheiten zurück.",
 "3126": "graph linie verlauf prozessor grafikkarte speicher netzwerk geschwindigkeit monitor balken",
 "3127": "Verlauf statt Balken",
-"3128": "Verlauf unter den Zahlen"
+"3128": "Verlauf unter den Zahlen",
+"3129": "niedrig",
+"3130": "mäßig",
+"3131": "hoch",
+"3132": "sehr hoch",
+"3133": "Wetter im Detail",
+"3134": "Details ausblenden",
+"3135": "Wind",
+"3136": "bis %1 km/h",
+"3137": "Luftfeuchte",
+"3138": "UV-Index",
+"3139": "Niederschlag/Tag",
+"3140": "Niederschlag/Std.",
+"3141": "%1 mm",
+"3142": "Nachts %1",
+"3143": "Kein Niederschlag",
+"3144": "Niederschlag"
 }

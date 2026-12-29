@@ -3127,5 +3127,21 @@
 "3125": "A line for the last half minute instead of the bar, in Monitor and Internet speed. Turn it off to get the bar and the speed units back.",
 "3126": "graph line history cpu gpu memory network speed monitor bar",
 "3127": "Graph instead of bar",
-"3128": "Graph below the numbers"
+"3128": "Graph below the numbers",
+"3129": "low",
+"3130": "moderate",
+"3131": "high",
+"3132": "very high",
+"3133": "Detailed weather",
+"3134": "Hide details",
+"3135": "Wind",
+"3136": "up to %1 km/h",
+"3137": "Humidity",
+"3138": "UV index",
+"3139": "Rain per day",
+"3140": "Rain per hour",
+"3141": "%1 mm",
+"3142": "%1 at night",
+"3143": "No rain expected",
+"3144": "Precipitation"
 }

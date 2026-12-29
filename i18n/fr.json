@@ -3127,5 +3127,21 @@
 "3125": "Une courbe de la dernière demi-minute à la place de la barre, pour Moniteur et Débit Internet. Désactivez pour retrouver la barre et les unités.",
 "3126": "graphique courbe historique processeur carte graphique mémoire réseau débit moniteur barre",
 "3127": "Graphique au lieu de la barre",
-"3128": "Graphique sous les chiffres"
+"3128": "Graphique sous les chiffres",
+"3129": "faible",
+"3130": "modéré",
+"3131": "élevé",
+"3132": "très élevé",
+"3133": "Météo détaillée",
+"3134": "Masquer les détails",
+"3135": "Vent",
+"3136": "jusqu'à %1 km/h",
+"3137": "Humidité",
+"3138": "Indice UV",
+"3139": "Pluie du jour",
+"3140": "Pluie par heure",
+"3141": "%1 mm",
+"3142": "%1 la nuit",
+"3143": "Pas de précipitations",
+"3144": "Précipitations"
 }

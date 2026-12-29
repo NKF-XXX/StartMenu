@@ -104,6 +104,7 @@
 #include "Flyout.h"
 #include "FlyoutCalendar.h"
 #include "FlyoutDay.h"
+#include "FlyoutWeather.h"
 #include "FlyoutGroup.h"
 #include "PanelEvents.h"
 #include "ClaudeHooks.h"
@@ -4120,6 +4121,22 @@ int main(int argc, char* argv[])
                     const int codes[] = {82, 3, 0, 61, 95};
                     for (int n = 0; n < 5; ++n)
                         c.w.days << WeatherWidget::Day{now.date().addDays(n).toString(Qt::ISODate), codes[n], 33.0 - n, 25.0 - n};
+                    if (a.contains(QStringLiteral("--week"))) // --week: неделя по часам, для подробной погоды
+                        for (int n = 0; n < 7; ++n)
+                        {
+                            const int wk[] = {82, 3, 0, 61, 95, 71, 2};
+                            const bool cold = a.contains(QStringLiteral("--cold"));
+                            const double mx = cold ? 2.0 - n * 3 : 33.0 - n % 5, mn = mx - 8;
+                            WeatherWidget::FullDay f{{now.date().addDays(n).toString(Qt::ISODate), wk[n], mx, mn, wk[n] >= 51 ? 90 : 5}, 366, 1056, cold ? 1.0 : 9.0, 0, {}};
+                            for (int h = 0; h < 24; ++h)
+                            {
+                                const double warm = std::max(0.0, std::sin((h - 5) / 20.0 * 3.14159)), wet = wk[n] >= 51 && h >= 16 && h < 21 ? 3.2 - std::abs(h - 18) : 0;
+                                f.mm += wet;
+                                f.hours << WeatherWidget::Hour{h, mn + (mx - mn) * warm, mn + (mx - mn) * warm + (cold ? -4 : 2), wet > 0 ? wk[n] : 3, wet > 0 ? 80 : 5, wet, 8 + 12 * warm, 135 + 5 * h,
+                                                               90 - qRound(25 * warm), f.uv * warm};
+                            }
+                            c.w.week << f;
+                        }
                     return c;
                 }(), a.contains(QStringLiteral("--meet")) ? &meet : nullptr,
                     a.contains(QStringLiteral("--city")) ? QStringList{QStringLiteral("Europe/Moscow"), QStringLiteral("Asia/Yekaterinburg|Chelyabinsk")} : QStringList(), &plans,
@@ -4129,6 +4146,12 @@ int main(int argc, char* argv[])
                     const int k = static_cast<int>(a.indexOf(QLatin1String(key)));
                     return k >= 0 && k + 1 < a.size() ? a[k + 1] : QString();
                 };
+                if (const int d = value("--wx").toInt(); d > 0) // --wx 15 [--hour 18]: подробная погода этого числа
+                {
+                    cal->openWeather(QDate(2026, 12, d));
+                    if (WeatherFlyout* wx = cal->weatherWindow(); wx && a.contains(QStringLiteral("--hour")))
+                        wx->setHour(value("--hour").toInt());
+                }
                 if (const int d = value("--day").toInt(); d > 0)
                 {
                     QList<Item> apps;
@@ -4209,7 +4232,7 @@ int main(int argc, char* argv[])
             const QImage bar = tw.renderToImage(W);
             // Окошко дня стоит слева от календаря, нижние края на одной линии
             const auto* cal = qobject_cast<CalendarFlyout*>(fl.get());
-            DayFlyout* side = cal ? cal->dayWindow() : nullptr;
+            Flyout* side = cal ? cal->companion() : nullptr;
             const QPixmap spm = side ? side->grab() : QPixmap();
             const int main = static_cast<int>(pm.height() / pm.devicePixelRatio());
             const int tall = std::max(main, side ? static_cast<int>(spm.height() / spm.devicePixelRatio()) : 0);

@@ -3127,5 +3127,21 @@
 "3125": "Una linea dell’ultimo mezzo minuto al posto della barra, in Monitor e Velocità Internet. Disattiva per riavere la barra e le unità.",
 "3126": "grafico linea cronologia processore scheda video memoria rete velocità monitor barra",
 "3127": "Grafico al posto della barra",
-"3128": "Grafico sotto i numeri"
+"3128": "Grafico sotto i numeri",
+"3129": "basso",
+"3130": "moderato",
+"3131": "alto",
+"3132": "molto alto",
+"3133": "Meteo dettagliato",
+"3134": "Nascondi dettagli",
+"3135": "Vento",
+"3136": "fino a %1 km/h",
+"3137": "Umidità",
+"3138": "Indice UV",
+"3139": "Pioggia del giorno",
+"3140": "Pioggia oraria",
+"3141": "%1 mm",
+"3142": "%1 di notte",
+"3143": "Nessuna precipitazione",
+"3144": "Precipitazioni"
 }

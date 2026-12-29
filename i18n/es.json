@@ -3127,5 +3127,21 @@
 "3125": "Una línea del último medio minuto en lugar de la barra, en Monitor y Velocidad de Internet. Desactívalo para recuperar la barra y las unidades.",
 "3126": "gráfico línea historial procesador gráfica memoria red velocidad monitor barra",
 "3127": "Gráfico en vez de barra",
-"3128": "Gráfico bajo los números"
+"3128": "Gráfico bajo los números",
+"3129": "bajo",
+"3130": "moderado",
+"3131": "alto",
+"3132": "muy alto",
+"3133": "Tiempo detallado",
+"3134": "Ocultar detalles",
+"3135": "Viento",
+"3136": "hasta %1 km/h",
+"3137": "Humedad",
+"3138": "Índice UV",
+"3139": "Lluvia del día",
+"3140": "Lluvia por hora",
+"3141": "%1 mm",
+"3142": "%1 por la noche",
+"3143": "Sin precipitaciones",
+"3144": "Precipitaciones"
 }

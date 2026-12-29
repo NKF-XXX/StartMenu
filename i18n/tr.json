@@ -3127,5 +3127,21 @@
 "3125": "Monitör ve İnternet hızı öğelerinde çubuk yerine son yarım dakikanın çizgisi. Çubuğu ve hız birimlerini geri getirmek için kapatın.",
 "3126": "grafik çizgi geçmiş işlemci ekran kartı bellek ağ hız monitör çubuk",
 "3127": "Çubuk yerine grafik",
-"3128": "Sayıların altında grafik"
+"3128": "Sayıların altında grafik",
+"3129": "düşük",
+"3130": "orta",
+"3131": "yüksek",
+"3132": "çok yüksek",
+"3133": "Ayrıntılı hava durumu",
+"3134": "Ayrıntıları gizle",
+"3135": "Rüzgâr",
+"3136": "en çok %1 km/sa",
+"3137": "Nem",
+"3138": "UV endeksi",
+"3139": "Günlük yağış",
+"3140": "Saatlik yağış",
+"3141": "%1 mm",
+"3142": "Gece %1",
+"3143": "Yağış yok",
+"3144": "Yağış"
 }

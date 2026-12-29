@@ -196,6 +196,7 @@ add_executable(StartMenu WIN32
     src/FlyoutQuick.h   src/FlyoutQuick.cpp     # «быстрые настройки»: сеть, Bluetooth, звук, батарея
     src/FlyoutCalendar.h src/FlyoutCalendar.cpp # календарь по клику на часы
     src/FlyoutDay.h src/FlyoutDay.cpp           # окошко дня рядом с календарём
+    src/FlyoutWeather.h src/FlyoutWeather.cpp   # подробная погода рядом с календарём
     src/widgets/WidgetOptions.h src/widgets/WidgetOptions.cpp # главные параметры виджета в правом клике
     src/MonitorFlyout.h src/MonitorFlyout.cpp   # подробный «Монитор»: обзор за минуту и кто занял процессор
     src/EnergyFlyout.h  src/EnergyFlyout.cpp    # «Электричество: отчёт»: день, месяц, год

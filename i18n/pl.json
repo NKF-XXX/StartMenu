@@ -3127,5 +3127,21 @@
 "3125": "Linia z ostatnich 30 sekund zamiast paska: w Monitorze i Szybkości internetu. Wyłącz, aby przywrócić pasek i jednostki.",
 "3126": "wykres linia historia procesor karta graficzna pamięć sieć szybkość monitor pasek",
 "3127": "Wykres zamiast paska",
-"3128": "Wykres pod liczbami"
+"3128": "Wykres pod liczbami",
+"3129": "niski",
+"3130": "umiarkowany",
+"3131": "wysoki",
+"3132": "bardzo wysoki",
+"3133": "Szczegółowa pogoda",
+"3134": "Ukryj szczegóły",
+"3135": "Wiatr",
+"3136": "do %1 km/h",
+"3137": "Wilgotność",
+"3138": "Indeks UV",
+"3139": "Opady na dobę",
+"3140": "Opady na godzinę",
+"3141": "%1 mm",
+"3142": "W nocy %1",
+"3143": "Bez opadów",
+"3144": "Opady"
 }
