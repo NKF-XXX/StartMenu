@@ -1,4 +1,5 @@
 ﻿#include "FlyoutQuick.h"
+#include "ScreenDim.h"
 #include "AudioControl.h"
 #include "Glyphs.h"
 #include "Lang.h"
@@ -54,6 +55,7 @@ QuickFlyout::QuickFlyout(const TaskbarLook& look, Section section, const Demo* d
     {
         m_snap = demo->snap;
         m_lights = demo->lights;
+        m_dim = demo->dim;
         m_have = true;
         m_volume = demo->volume;
         m_muted = demo->muted;
@@ -70,6 +72,8 @@ QuickFlyout::QuickFlyout(const TaskbarLook& look, Section section, const Demo* d
     {
         refreshLocal();
         m_lights = MonitorLight::get()->screens();
+        m_dim = ScreenDim::get()->level();
+        connect(ScreenDim::get(), &ScreenDim::changed, this, &QuickFlyout::syncDim);
         connect(MonitorLight::get(), &MonitorLight::changed, this, &QuickFlyout::syncLights);
     }
     build();
@@ -137,6 +141,25 @@ void QuickFlyout::build()
         rebuildLights();
         relayout();
     });
+
+    // Затемнение ниже нуля монитора; строка под ползунком объясняет его, а пока темно — выключает
+    m_dimRow = m_dim > 0;
+    m_sDim = new FlyoutSlider(this, true);
+    m_sDim->setDraw([](QPainter& p, const QRectF& box, const QColor& c) { Glyphs::draw(p, Glyphs::Kind::Moon, box, c, Theme::PanelBg.color()); });
+    m_sDim->setVisible(false);
+    connect(m_sDim, &FlyoutSlider::valueChanged, this, [this](int v) {
+        m_dim = v;
+        if (m_live)
+            ScreenDim::get()->set(v);
+        syncDim();
+    });
+    m_lDim = new FlyoutLink(this, QString());
+    m_lDim->setVisible(false);
+    connect(m_lDim, &FlyoutLink::clicked, this, [this] {
+        if (m_live)
+            ScreenDim::get()->set(0);
+    });
+    syncDim();
 
     m_sVol = new FlyoutSlider(this);
     m_sVol->setDraw([this](QPainter& p, const QRectF& box, const QColor& c) {
@@ -404,6 +427,20 @@ void QuickFlyout::syncLights()
     for (qsizetype i = 0; i < m_lightRows.size() && i < m_lights.size(); ++i)
         if (!m_lightRows[i].slider->dragging())
             m_lightRows[i].slider->setValue(m_lights[i].pct);
+}
+
+void QuickFlyout::syncDim()
+{
+    if (closing())
+        return;
+    if (m_live)
+        m_dim = ScreenDim::get()->level();
+    if (!m_sDim->dragging())
+        m_sDim->setValue(m_dim);
+    m_lDim->setEnabled(m_dim > 0);
+    m_lDim->setText(m_dim == 0                                      ? TXT("Темнее, чем умеет монитор")
+                    : !m_live || ScreenDim::get()->hasHotkey() ? TXT("Выключить затемнение") + QStringLiteral("  ·  Ctrl + Alt + Home")
+                                                                    : TXT("Выключить затемнение"));
 }
 
 void QuickFlyout::rebuildLights()
@@ -677,6 +714,18 @@ int QuickFlyout::layoutLights(int y)
         }
         m_rLight = QRect(0, top, W, y - top);
     }
+    // В общей панели — только если темно или монитор сам яркость не меняет
+    const bool dim = m_section == Section::Light || m_dimRow || !light;
+    m_sDim->setVisible(dim);
+    m_lDim->setVisible(dim);
+    if (dim)
+    {
+        if (light)
+            y += TileGap;
+        put(m_sDim, QRect(0, y, W, SliderH));
+        put(m_lDim, QRect(TextX, y + SliderH, W - TextX - Pad, 24));
+        y += SliderH + 24;
+    }
     return y;
 }
 
@@ -701,7 +750,7 @@ void QuickFlyout::relayout()
             r->hide();
         m_rWifi = m_rVol = m_rBat = QRect();
         m_ySepWifi = m_ySepFoot = -1;
-        y = qMax(SliderH, layoutLights(0));
+        y = layoutLights(m_lights.isEmpty() ? SliderH : 0);   // пусто — сверху место для «Монитор не отвечает»
         m_innerH = y;
         setInnerSize(QSize(W, y));
         update();
@@ -867,7 +916,7 @@ void QuickFlyout::paintEvent(QPaintEvent* e)
     {
         p.setFont(textFont(12));
         p.setPen(sub);
-        p.drawText(QRect(Pad, 0, W - 2 * Pad, m_innerH), Qt::AlignCenter | Qt::TextWordWrap, TXT("Монитор не отвечает на команды яркости"));
+        p.drawText(QRect(Pad, 0, W - 2 * Pad, SliderH), Qt::AlignCenter | Qt::TextWordWrap, TXT("Монитор не отвечает на команды яркости"));
     }
     if (!m_rSpeed.isNull()) // скорость прямо сейчас: слева приём, справа отдача, ниже — чем подключены
     {

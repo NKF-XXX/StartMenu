@@ -1,5 +1,6 @@
 ﻿#include "TaskbarWindow.h"
 #include "PanelScreen.h"
+#include "ScreenDim.h"
 #include "UserIsland.h"
 #include "Ask.h"
 #include "widgets/WidgetOptions.h"
@@ -2183,6 +2184,11 @@ TaskbarWindow::TaskbarWindow(bool preview)
         m_phones.update(outs, 0); // уже подключённые не новость
         syncPhones(outs);         // а заряд у них узнаём и при запуске
     }
+    if (!m_preview)
+        connect(ScreenDim::get(), &ScreenDim::changed, this, [this] { // значок: солнце — луна
+            if (hasWidget(QStringLiteral("brightness")))
+                update();
+        });
     if (!m_preview)
         connect(MonitorLight::get(), &MonitorLight::changed, this, [this] {
             const int v = MonitorLight::get()->level();
@@ -8213,7 +8219,11 @@ QString TaskbarWindow::tipFor(const Hit& h) const
                + QLatin1Char('\n') + (m_state.muted ? TXT("Средний клик — включить звук") : TXT("Средний клик — выключить звук"));
     }
     if (id == QLatin1String("brightness"))
-        return pair.arg(title, pctText(m_state.light));
+    {
+        const int dim = m_preview ? 0 : ScreenDim::get()->level();
+        return pair.arg(title, pctText(m_state.light))
+               + (dim > 0 ? QLatin1Char('\n') + pair.arg(TXT("Затемнение"), pctText(dim)) + QLatin1Char('\n') + TXT("Средний клик — выключить затемнение") : QString());
+    }
     if (id == QLatin1String("battery"))
     {
         QString v = QString::number(m_state.battery) + QLatin1Char('%');
@@ -9395,7 +9405,7 @@ void TaskbarWindow::paintCell(QPainter& p, const State& s, const TaskbarItem& it
     else if (id == QLatin1String("desktops"))
         paintDesks(p, s, it.instanceId, r);
     else if (id == QLatin1String("brightness"))
-        Glyphs::draw(p, Glyphs::Kind::Sun, QRectF(r.center().x() - 10, r.center().y() - 10, 20, 20), fg, bg);
+        Glyphs::draw(p, !m_preview && ScreenDim::get()->level() > 0 ? Glyphs::Kind::Moon : Glyphs::Kind::Sun, QRectF(r.center().x() - 10, r.center().y() - 10, 20, 20), fg, bg);
     else if (id == QLatin1String("power"))
         Glyphs::draw(p, Glyphs::Kind::Power, QRectF(r.center().x() - 10, r.center().y() - 10, 20, 20), fg, bg);
     else if (id == QLatin1String("zones"))
@@ -17324,6 +17334,11 @@ void TaskbarWindow::mouseReleaseEvent(QMouseEvent* e)
         {
             middleApp(group);
         }
+        else if (h.item >= 0 && m_items[h.item].widgetId == QLatin1String("brightness"))
+        {
+            if (!m_preview)
+                ScreenDim::get()->set(0);
+        }
         else if (h.item >= 0 && m_items[h.item].widgetId == QLatin1String("sound"))
         {
             Audio::setMuted(!Audio::muted());
@@ -17382,7 +17397,15 @@ void TaskbarWindow::wheelEvent(QWheelEvent* e)
         m_lightWheel %= unit;
         if (add != 0 && !m_preview)
         {
-            MonitorLight::get()->shift(add);
+            constexpr int ZeroPauseMs = 350;
+            const int light = MonitorLight::get()->level();
+            int rest = 0;
+            const int dim = ScreenDim::wheel(ScreenDim::get()->level(), light, add, !m_lightZero.isValid() || m_lightZero.elapsed() > ZeroPauseMs, &rest);
+            ScreenDim::get()->set(dim);
+            if (rest != 0)
+                MonitorLight::get()->shift(rest);
+            if (dim == 0 && add < 0 && MonitorLight::get()->level() == 0) // крутят без остановки — ждём паузы
+                m_lightZero.start();
             showTip(tipFor(h), partRect(h));
         }
         return;

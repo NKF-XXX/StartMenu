@@ -2659,6 +2659,7 @@ private:
     int m_volWheel = 0;
     // Общая громкость: колесо над островком и ролик клавиатуры
     void applyVolume(int pct, bool muted, bool show); // show — показать уровень под значком звука
+    QElapsedTimer m_lightZero;                 // колесо довело монитор до нуля: ниже — затемнение, но после паузы
     int m_lightWheel = 0;                      // остаток шага колеса над «Яркостью»
     int m_sndWheel = 0, m_sndTarget = 0;       // остаток шага колеса и куда уже докрутили
     qint64 m_sndWheelAt = -10000;              // когда крутили сами: своё же эхо от Windows не слушаем

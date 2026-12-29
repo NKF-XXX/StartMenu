@@ -118,6 +118,7 @@
 #include "widgets/WidgetOptions.h"
 #include "PanelMenu.h"
 #include "MonitorLight.h"
+#include "ScreenDim.h"
 #include "SysControl.h"
 #include "TaskbarModel.h"
 #include "WidgetCatalog.h"
@@ -2946,6 +2947,13 @@ int main(int argc, char* argv[])
                 check(ML::average(was) == 45 && ML::average({}) == -1, "яркость: общий уровень");
                 const auto now = ML::merge(was, {{QStringLiteral("a"), QString(), -1}, {QStringLiteral("c"), QString(), -1}, {QStringLiteral("d"), QString(), 80}});
                 check(now.size() == 2 && now[0].pct == 60 && now[1].key == QLatin1String("d"), "яркость: спящий монитор помним, немой не показываем, отключённый убираем");
+                using SD = ScreenDim;
+                check(SD::alphaOf(0) == 0 && SD::alphaOf(100) == 230 && SD::alphaOf(500) == 230 && SD::alphaOf(-3) == 0, "затемнение: не темнее 90 %");
+                int rest = 0;
+                check(SD::wheel(0, 40, -5, true, &rest) == 0 && rest == -5, "затемнение: пока монитор не на нуле, меняется монитор");
+                check(SD::wheel(0, 0, -5, false, &rest) == 0 && rest == 0, "затемнение: с разгона в темноту не проваливаемся");
+                check(SD::wheel(0, 0, -5, true, &rest) == 5 && rest == 0 && SD::wheel(0, 0, 5, true, &rest) == 0 && rest == 5, "затемнение: ниже нуля — темнее, выше — монитор");
+                check(SD::wheel(3, 0, 5, true, &rest) == 0 && rest == 0 && SD::wheel(98, 0, -5, true, &rest) == 100, "затемнение: колесо вверх сначала снимает его");
             }
             {
                 // Быстрая панель: состояние переключателей, режим полёта, список сетей
@@ -3983,6 +3991,11 @@ int main(int argc, char* argv[])
             tw.renderToImage(200); // оформление панели: от него шрифты
             return tw.planPlateShot().save(wideArg(i + 1)) ? 0 : 1;
         }
+        if (qstrcmp(argv[i], "--selftest-dim") == 0)
+        {
+            QApplication app(argc, argv);
+            return ScreenDim::get()->selfTest();
+        }
         if (qstrcmp(argv[i], "--render-flyout") == 0 && i + 2 < argc)
         {
             // Служебное: снимок всплывающей панели с выдуманными данными поверх макета панели задач.
@@ -4163,6 +4176,7 @@ int main(int argc, char* argv[])
                 d.snap.netWifi = true;
                 d.snap.internet = true;
                 d.lights = {{QStringLiteral("a"), QStringLiteral("LG ULTRAWIDE"), 70}};
+                d.dim = a.contains(QStringLiteral("--dim")) ? 35 : 0;
                 if (a.contains(QStringLiteral("--screens"))) // два экрана
                     d.lights.append({QStringLiteral("b"), QStringLiteral("DELL U2723QE"), 40});
                 d.snap.nets = {{QStringLiteral("Studio-5G"), QStringLiteral("Studio-5G"), 82, true, true, true},

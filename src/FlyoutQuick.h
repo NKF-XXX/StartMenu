@@ -31,6 +31,7 @@ public:
         bool plugged = false;
         int leftMin = -1;
         SysControl::NetRate rate;
+        int dim = 0;
     };
 
     QuickFlyout(const TaskbarLook& look, Section section, const Demo* demo = nullptr);
@@ -58,6 +59,7 @@ private:
     void setMixerOpen(bool on);
     void syncLights();                 // пришла яркость экранов: значения на месте, при смене набора — раскладка заново
     void rebuildLights();
+    void syncDim();
     void setLight(const QString& key, int pct);   // пустой key — все экраны
     void openSettings(const QString& uri);   // ms-settings: и закрыть панель
     void put(QWidget* w, const QRect& inner);
@@ -79,11 +81,13 @@ private:
     int m_leftMin = -1;
     int m_battery = 0;
     QList<MonitorLight::Screen> m_lights;
+    int m_dim = 0;                                // сильное затемнение, 0…100
+    bool m_dimRow = false;                        // ползунок затемнения виден (решаем при открытии)
     bool m_lightsOpen = false;                    // экраны по отдельности
 
     FlyoutTile *m_tWifi = nullptr, *m_tBt = nullptr, *m_tAir = nullptr, *m_tSaver = nullptr, *m_tNotif = nullptr;
-    FlyoutSlider *m_sBright = nullptr, *m_sVol = nullptr;
-    FlyoutLink *m_lDevice = nullptr, *m_lMixer = nullptr, *m_lCollapse = nullptr, *m_lRefresh = nullptr, *m_lScreens = nullptr;
+    FlyoutSlider *m_sBright = nullptr, *m_sDim = nullptr, *m_sVol = nullptr;
+    FlyoutLink *m_lDevice = nullptr, *m_lMixer = nullptr, *m_lCollapse = nullptr, *m_lRefresh = nullptr, *m_lScreens = nullptr, *m_lDim = nullptr;
     struct LightRow { QString key; FlyoutLink* name = nullptr; FlyoutSlider* slider = nullptr; };
     QList<LightRow> m_lightRows;
     FlyoutLink* m_lAll = nullptr;   // единая ссылка подвала «Все параметры»

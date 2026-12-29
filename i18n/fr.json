@@ -3118,5 +3118,9 @@
 "3116": "Un court formulaire dans le navigateur, sans compte. Seuls la version du programme et le style du menu y sont ajoutés.",
 "3117": "Capsule",
 "3118": "Un seul îlot pour tout ce qui se passe : volume, musique, minuteur, capture d’écran, casque. Il change de taille tout seul et ses voisins restent en place. La musique s’affiche ici si « Lecteur » n’est pas sur la barre. S’il n’y a pas de place, l’événement apparaît sur une carte au-dessus de la barre.",
-"3119": "capsule îlot événements volume musique minuteur carte dynamique"
+"3119": "capsule îlot événements volume musique minuteur carte dynamique",
+"3120": "Plus sombre que ne le permet l’écran",
+"3121": "Désactiver l’assombrissement",
+"3122": "Assombrissement",
+"3123": "Clic central : désactiver l’assombrissement"
 }

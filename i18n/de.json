@@ -3118,5 +3118,9 @@
 "3116": "Ein kurzes Formular im Browser, ohne Anmeldung. Mitgesendet werden nur Programmversion und Menüstil.",
 "3117": "Kapsel",
 "3118": "Eine Insel für alles, was passiert: Lautstärke, Musik, Timer, Screenshot, Kopfhörer. Sie passt ihre Größe selbst an, die Nachbarn bleiben stehen. Musik erscheint hier, wenn „Player“ nicht auf der Taskleiste liegt. Fehlt der Platz, zeigt eine Karte über der Leiste das Ereignis.",
-"3119": "kapsel insel ereignisse lautstärke musik timer karte dynamisch"
+"3119": "kapsel insel ereignisse lautstärke musik timer karte dynamisch",
+"3120": "Dunkler, als der Monitor kann",
+"3121": "Abdunkelung ausschalten",
+"3122": "Abdunkelung",
+"3123": "Mittelklick schaltet die Abdunkelung aus"
 }

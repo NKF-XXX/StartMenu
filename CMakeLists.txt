@@ -191,6 +191,7 @@ add_executable(StartMenu WIN32
     src/TaskbarPreview.h src/TaskbarPreview.cpp  # превью окон над кнопкой программы
     src/SysControl.h    src/SysControl.cpp      # Wi-Fi, Bluetooth, яркость, имя сети для быстрой панели
     src/MonitorLight.h  src/MonitorLight.cpp    # яркость мониторов: внешние по DDC/CI, ноутбук через Windows
+    src/ScreenDim.h     src/ScreenDim.cpp       # сильное затемнение: чёрное окно поверх экранов
     src/Flyout.h        src/Flyout.cpp          # всплывающая панель над островом панели задач и её элементы
     src/FlyoutQuick.h   src/FlyoutQuick.cpp     # «быстрые настройки»: сеть, Bluetooth, звук, батарея
     src/FlyoutCalendar.h src/FlyoutCalendar.cpp # календарь по клику на часы
