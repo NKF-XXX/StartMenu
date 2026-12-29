@@ -37,6 +37,13 @@ namespace Media
     bool sideApp(const std::wstring& app);           // мессенджер, почта или просмотр файлов
     int pickSource(const std::vector<Source>& list); // номер в списке; -1 — некого
 
+    // Позиция от плеера разошлась с досчитанной: перемотали или начали сначала. Мелкая разница — обычная неточность, мс
+    constexpr bool isJump(std::int64_t expectedMs, std::int64_t reportedMs)
+    {
+        const std::int64_t d = expectedMs - reportedMs;
+        return d > 700 || d < -700;
+    }
+
     enum class Command { PlayPause, Pause, Next, Previous, Seek };
 
     class Watcher

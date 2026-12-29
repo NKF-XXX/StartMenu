@@ -20788,13 +20788,18 @@ void TaskbarWindow::addPlayerItems(PanelMenu& m)
         m_lightSave->start(delayMs); // пишем, когда ползунок остановился: запись посреди движения даёт рывки
     };
     const Settings& s = Settings::get();
-    QAction* color = m.addAction(TXT("Цвет из обложки"));
-    color->setCheckable(true);
-    color->setChecked(s.mediaColor);
-    connect(color, &QAction::triggered, this, [changed](bool on) {
-        Settings::get().mediaColor = on;
-        changed(0);
-    });
+    // Когда музыка есть, эта галочка уже стоит выше, среди галочек элемента
+    const QList<QAction*> have = m.actions();
+    if (std::none_of(have.cbegin(), have.cend(), [](const QAction* a) { return a->text() == TXT("Цвет из обложки"); }))
+    {
+        QAction* color = m.addAction(TXT("Цвет из обложки"));
+        color->setCheckable(true);
+        color->setChecked(s.mediaColor);
+        connect(color, &QAction::triggered, this, [changed](bool on) {
+            Settings::get().mediaColor = on;
+            changed(0);
+        });
+    }
     const auto percent = [](int v) { return v < 1 ? TXT("Выкл") : QStringLiteral("%1%").arg(v); };
     const auto slider = [&](const QString& text, bool Settings::*on, int Settings::*level) {
         m.addSlider(text, 0, 100, s.*on ? s.*level : 0, [changed, on, level](int v) {

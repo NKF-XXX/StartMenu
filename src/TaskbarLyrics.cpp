@@ -10,6 +10,7 @@
 #include "TaskbarPreview.h"
 #include "TaskbarSide.h"
 
+#include <QApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QMenu>
@@ -75,7 +76,7 @@ void TaskbarWindow::syncLyrics()
     LyricsPane::Now now;
     const QRect music = musicRect();
     now.open = s.playerPresent && !music.isEmpty() && isVisible() && !m_fullscreen && !m_gameShow && !focusOn() && !m_dragging && !m_resizing && !m_freeDrag && m_hide.off <= 0
-               && m_hide.state.shown && !m_menuOpen && !Flyout::current() && !(m_previewWin && m_previewWin->isVisible());
+               && m_hide.state.shown && !m_menuOpen && !QApplication::activePopupWidget() && !Flyout::current() && !(m_previewWin && m_previewWin->isVisible());
     now.playing = s.playing;
     now.pos = s.posMs + m_lyrics->shift();
     if (s.durMs > 0)

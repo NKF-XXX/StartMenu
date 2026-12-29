@@ -80,6 +80,43 @@ namespace Media
         std::chrono::steady_clock::time_point artDue{}; // до этого времени новый трек без обложки не показываем
         bool needArtRetry = false; // трек есть, а обложки пока нет — Spotify присылает её с задержкой, повторим
 
+        // Где трек был при последнем чтении: по нему обработчик узнаёт перемотку
+        std::atomic<std::int64_t> knownPos{-1}, knownAt{0};
+        std::atomic<bool> knownPlaying{false};
+
+        static std::int64_t steadyMs()
+        {
+            return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        }
+
+        // Плеер сообщает позицию на момент LastUpdatedTime — досчитываем, сколько прошло с тех пор. В 100-нс тиках
+        static std::int64_t ticksNow(const GlobalSystemMediaTransportControlsSessionTimelineProperties& tl, bool playing)
+        {
+            std::int64_t pos = tl.Position().count() - tl.StartTime().count();
+            if (playing)
+            {
+                const std::int64_t since = (winrt::clock::now() - tl.LastUpdatedTime()).count();
+                if (since > 0 && since < 36000000000LL) // не больше часа — иначе время у плеера сбито
+                    pos += since;
+            }
+            return pos;
+        }
+
+        // Перемотали или начали трек сначала: позиция разошлась с той, что мы досчитали бы сами
+        bool jumped(const GlobalSystemMediaTransportControlsSession& from) const
+        {
+            try
+            {
+                const auto tl = from.GetTimelineProperties();
+                const std::int64_t known = knownPos;
+                if (!tl || known < 0)
+                    return false;
+                const bool playing = knownPlaying;
+                return isJump(known + (playing ? steadyMs() - knownAt : 0), ticksNow(tl, playing) / 10000);
+            }
+            catch (...) { return false; }
+        }
+
         void push(Task t)
         {
             {
@@ -185,8 +222,8 @@ namespace Media
                 return;
             propsToken = session.MediaPropertiesChanged([this](auto&&, auto&&) { push({}); });
             playbackToken = session.PlaybackInfoChanged([this](auto&&, auto&&) { push({}); });
-            timelineToken = session.TimelinePropertiesChanged([this](auto&&, auto&&) {
-                if (active)
+            timelineToken = session.TimelinePropertiesChanged([this](const GlobalSystemMediaTransportControlsSession& from, auto&&) {
+                if (active || jumped(from))
                     push({});
             });
         }
@@ -232,19 +269,15 @@ namespace Media
             catch (...) {}
             try
             {
-                // Плеер сообщает позицию на момент LastUpdatedTime — досчитываем, сколько прошло с тех пор.
                 const auto tl = session.GetTimelineProperties();
                 if (!tl)
                     throw hresult_invalid_argument();
                 const std::int64_t start = tl.StartTime().count(), end = tl.EndTime().count();
                 startTicks = start;
-                std::int64_t pos = tl.Position().count() - start;
-                if (s.playing)
-                {
-                    const std::int64_t since = (winrt::clock::now() - tl.LastUpdatedTime()).count();
-                    if (since > 0 && since < 36000000000LL) // не больше часа — иначе время у плеера сбито
-                        pos += since;
-                }
+                const std::int64_t pos = ticksNow(tl, s.playing);
+                knownPos = pos / 10000;
+                knownAt = steadyMs();
+                knownPlaying = s.playing;
                 s.durationMs = std::max<std::int64_t>(0, (end - start) / 10000);
                 s.positionMs = std::clamp<std::int64_t>(pos / 10000, 0, s.durationMs);
             }

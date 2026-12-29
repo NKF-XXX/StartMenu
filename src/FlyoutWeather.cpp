@@ -496,7 +496,10 @@ void WeatherFlyout::paintHead(QPainter& p)
 
     // Когда осадки: самый мокрый код дня и часы от первого до последнего; прошедшее сегодня не считаем
     int from = -1, to = -1, wet = -1;
+    bool some = false; // столбики на графике есть, но вероятность мала
     for (const Hour& x2 : f.hours)
+    {
+        some = some || (x2.mm > 0.04 && (!isToday() || x2.hour >= m_now.time().hour()));
         if (x2.mm >= 0.1 && (x2.pop < 0 || x2.pop >= 30) && (!isToday() || x2.hour >= m_now.time().hour()))
         {
             if (from < 0)
@@ -504,7 +507,8 @@ void WeatherFlyout::paintHead(QPainter& p)
             to = x2.hour + 1;
             wet = x2.code >= 51 ? std::max(wet, x2.code) : wet;
         }
-    const QString rain = from < 0 ? TXT("Без осадков") : QStringLiteral("%1: %2–%3").arg(wet >= 0 ? WeatherWidget::describe(wet) : TXT("Осадки")).arg(hourText(from), hourText(to));
+    }
+    const QString rain = from < 0 ? (some ? TXT("Осадки маловероятны") : TXT("Без осадков")) : QStringLiteral("%1: %2–%3").arg(wet >= 0 ? WeatherWidget::describe(wet) : TXT("Осадки")).arg(hourText(from), hourText(to));
     const QLocale loc = Lang::locale();
     QString when = isToday() ? TXT("Сегодня") : loc.standaloneDayName(day().dayOfWeek());
     if (!when.isEmpty())

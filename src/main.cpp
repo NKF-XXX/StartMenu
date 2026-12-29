@@ -2099,6 +2099,7 @@ int main(int argc, char* argv[])
                         check(Media::pickSource(V{ql}) == 0 && Media::pickSource(V{}) == -1, "плеер: другого звука нет — показываем то, что играет");
                         Media::Source qlPaused = ql;
                         qlPaused.playing = false;
+                        check(Media::isJump(30000, 0) && Media::isJump(5000, 90000) && !Media::isJump(30000, 29700), "плеер: перемотку и «сначала» замечаем сразу");
                         check(Media::pickSource(V{qlPaused}) == -1, "плеер: QuickLook закрыт или на паузе — не показываем");
                         qlPaused.mine = qlPaused.fresh = true;
                         check(Media::pickSource(V{qlPaused}) == 0 && Media::pickSource(V{qlPaused, spotPaused}) == 1, "плеер: только что поставили на паузу — ещё виден, музыка важнее");
