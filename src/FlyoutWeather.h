@@ -24,6 +24,7 @@ public:
     QDate day() const;
     void setHour(int hour);                         // час под мышью; -1 — нет
     int hour() const { return m_hour; }
+    void freezeRain(int ms) { m_frozen = ms; m_fall = falling() ? 1 : 0; update(); } // снимок: осадки в этот миг
     int dayCount() const { return m_rows; }
     static QStringList selfTest();
 
@@ -71,6 +72,8 @@ private:
     double grow(int i) const;                       // 0…1: насколько выросла полоска дня после открытия
     void paintHead(QPainter& p);
     void paintChart(QPainter& p);
+    bool falling() const;                           // показан час с осадками: на графике идут капли или снег
+    void paintFall(QPainter& p);
     void paintFacts(QPainter& p);
     void paintDays(QPainter& p);
 
@@ -83,5 +86,7 @@ private:
     int m_day = 0, m_rows = 0, m_hour = -1, m_hoverRow = -1, m_wheel = 0;
     Look m_shown;
     QTimer m_tick;
-    QElapsedTimer m_clock, m_born;
+    QElapsedTimer m_clock, m_born, m_life;
+    double m_fall = 0;                              // 0…1: проявление капель
+    int m_frozen = -1;
 };

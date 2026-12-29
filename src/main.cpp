@@ -4150,7 +4150,10 @@ int main(int argc, char* argv[])
                 {
                     cal->openWeather(QDate(2026, 12, d));
                     if (WeatherFlyout* wx = cal->weatherWindow(); wx && a.contains(QStringLiteral("--hour")))
+                    {
                         wx->setHour(value("--hour").toInt());
+                        wx->freezeRain(value("--rain").toInt()); // [--rain мс]: капли в этот миг
+                    }
                 }
                 if (const int d = value("--day").toInt(); d > 0)
                 {

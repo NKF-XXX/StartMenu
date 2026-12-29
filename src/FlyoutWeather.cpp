@@ -112,9 +112,17 @@ WeatherFlyout::WeatherFlyout(const TaskbarLook& look, const QDateTime& now, cons
         const double dt = std::min<qint64>(m_clock.restart(), 50);
         const bool moving = step(dt);
         if (!moving && grow(m_rows - 1) >= 1)
-            m_tick.stop();
+        {
+            if (m_fall <= 0 || !animated())
+                m_tick.stop();
+            else if (m_tick.interval() != 16) // движутся только капли — хватает 60 кадров
+                m_tick.setInterval(16);
+        }
+        else if (m_tick.interval() != 8)
+            m_tick.setInterval(8);
         update();
     });
+    m_life.start();
     setInnerSize(QSize(W, DaysY + m_rows * RowH));
     setWeather(weather);
     m_shown = goal();
@@ -285,6 +293,7 @@ void WeatherFlyout::retarget()
     if (!animated())
     {
         m_shown = goal();
+        m_fall = 0;
         update();
         return;
     }
@@ -319,7 +328,57 @@ bool WeatherFlyout::step(double dt)
     go(m_shown.on, g.on, 60, 0.01);
     for (int i = 0; i < 4; ++i)
         go(m_shown.gauge[i], g.gauge[i], 65, 0.002);
+    go(m_fall, falling() ? 1 : 0, 140, 0.01);
     return moving;
+}
+
+bool WeatherFlyout::falling() const { return !whole() && hourData(shownHour()).mm >= 0.1; }
+
+// Капли падают от линии температуры на свой синий столбик: чем сильнее дождь, тем их больше. Снег медленнее и покачивается
+void WeatherFlyout::paintFall(QPainter& p)
+{
+    if (m_fall <= 0)
+        return;
+    const Look& s = m_shown;
+    const double now = (m_frozen >= 0 ? m_frozen : m_life.elapsed()) / 1000.0;
+    const double cell = (W - 2 * SidePad) / 24, most = std::max(4.0, *std::max_element(s.mm.begin(), s.mm.end()));
+    // Постоянное «случайное» число капли: место и скорость не скачут от кадра к кадру
+    const auto rnd = [](int n) { const double v = std::sin(n * 127.1 + 11.7) * 43758.5453; return v - std::floor(v); };
+    for (int h = 0; h < 24; ++h)
+    {
+        if (s.mm[h] < 0.1)
+            continue;
+        const int code = hourData(h).code;
+        const bool snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
+        const double line = CurveBottom - (std::min(s.t[h], s.t[h + 1]) - s.lo) / std::max(1.0, s.hi - s.lo) * (CurveBottom - CurveTop);
+        const double top = line + 7, bottom = ChartH - std::max(3.0, s.mm[h] / most * 34) - 1;
+        if (bottom - top < 10)
+            continue;
+        const double close = std::clamp(1 - std::abs(h - s.x) / 3, 0.0, 1.0); // у мыши капли ярче
+        const int count = std::clamp(qRound(1.5 + s.mm[h] * 0.9), 2, 6);
+        for (int i = 0; i < count; ++i)
+        {
+            const int id = h * 16 + i;
+            const double speed = snow ? 14 + 8 * rnd(id + 400) : 95 + 45 * rnd(id + 400); // px в секунду
+            const double way = bottom - top, part = std::fmod(now * speed / way + rnd(id), 1.0);
+            const double edge = std::clamp(std::min(part, 1 - part) * 6, 0.0, 1.0);
+            const QColor c = withAlpha(rainColor(), m_fall * edge * (0.4 + 0.5 * close));
+            double x = xOf(h) + 2 + rnd(id + 800) * (cell - 4);
+            const double y = top + part * way;
+            if (snow)
+            {
+                x += std::sin(now * 1.6 + id) * 1.6;
+                p.setPen(Qt::NoPen);
+                p.setBrush(c);
+                p.drawEllipse(QPointF(x, y), 1.4, 1.4);
+            }
+            else
+            {
+                p.setPen(QPen(c, 1.2, Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(QPointF(x, std::max(top, y - 6)), QPointF(x, y));
+            }
+        }
+    }
 }
 
 double WeatherFlyout::grow(int i) const
@@ -512,6 +571,8 @@ void WeatherFlyout::paintChart(QPainter& p)
             p.setBrush(withAlpha(rainColor(), h + 1 <= s.past ? 0.35 : 0.85));
             p.drawRoundedRect(QRectF(xOf(h) + 1.5, ChartH - tall, cell - 3, tall), 2, 2);
         }
+
+    paintFall(p);
 
     // Температура: прошедшее бледнее
     std::array<QPointF, 25> pt;
@@ -745,6 +806,19 @@ QStringList WeatherFlyout::selfTest()
     c.w.week.resize(2); // только вчера и сегодня
     check(WeatherFlyout(TaskbarLook(), now, c).dayCount() == 1, "один день");
     check(!w.grab().isNull() && !low.grab().isNull(), "рисуется");
+    w.setDay(now.date());
+    w.setHour(9);
+    check(w.falling(), "час с дождём — капли");
+    w.freezeRain(300);
+    const QImage one = w.grab().toImage();
+    w.freezeRain(420);
+    check(one != w.grab().toImage(), "капли движутся");
+    w.setHour(12);
+    check(!w.falling() && w.m_fall == 0, "сухой час — капель нет");
+    w.setDay(now.date().addDays(2));
+    check(!w.falling(), "день целиком — капель нет");
+    w.setHour(9);
+    w.freezeRain(500);
     QElapsedTimer t;
     t.start();
     for (int i = 0; i < 20; ++i)
