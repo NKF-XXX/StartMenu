@@ -1,18 +1,19 @@
 /* The desk stays while the page scrolls: the first screen turns into the scene. --mh and --top come from stage.js */
-/* one scene takes 12.5rem of scrolling, two notches of a wheel; 6.3 = STEPS in stage.js */
-.film { height: calc(100svh + 6.3 * min(30svh, 200px)); }
+/* one scene takes about four notches of a wheel; 6.8 = STEPS in stage.js */
+.film { height: calc(100svh + 6.8 * min(44svh, 400px)); }
 .desk { position: sticky; top: 0; height: 100svh; overflow: hidden; isolation: isolate; }
-.hero { padding-top: 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; transition: opacity .2s, translate .3s, visibility .3s; }
+.hero { padding-top: 1.5rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; opacity: calc(1 - 2.2 * var(--k, 0)); translate: 0 calc(-7rem * var(--k, 0)); }
+.solo .hero { transition: opacity .2s, translate .3s, visibility .3s; }
+.mid :is(.slot, .bigp, .hero) { transition: none !important; will-change: left, top, width, height; } .mid .hero { pointer-events: none; }
+.mid .tell { visibility: visible; opacity: calc(2 * var(--k, 0) - 1); translate: 0 calc(3rem * (1 - var(--k, 0))); transition: none; pointer-events: none; }
 .slot { position: absolute; left: calc(50% - var(--mw) / 2); width: var(--mw); top: var(--top, 50%); height: var(--mh, 25rem); --mw: min(var(--menu), 100% - 3rem); }
-.go .slot { transition: left .45s cubic-bezier(.3, .7, .2, 1), top .45s cubic-bezier(.3, .7, .2, 1), width .45s cubic-bezier(.3, .7, .2, 1), height .45s cubic-bezier(.3, .7, .2, 1); }
 .scene .hero { opacity: 0; translate: 0 -1.5rem; visibility: hidden; }
 .scene .slot, .bigp { --mw: min(var(--smenu), 100% - 25.5rem); left: calc(50% + min(var(--half), 50% - 1.5rem) - var(--mw)); }
 :root { --half: 42rem; --smenu: 58rem; } @media (min-aspect-ratio: 47/20) and (min-width: 1950px) { :root { --half: 54rem; --smenu: 82rem; } }
 .scene .groups { overflow-x: hidden; }
 @media not ((min-aspect-ratio: 47/20) and (min-width: 1950px)) { .scene .menu:not(.float) .col:nth-child(3) { display: none; } }
 /* a shade under the text: white on a pale wave is hard to read */
-.desk::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity .3s; background: linear-gradient(90deg, rgb(var(--sb) / .82) 24%, transparent 52%); }
-.scene .desk::before { opacity: 1; }
+.desk::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: var(--k, 0); background: linear-gradient(90deg, rgb(var(--sb) / .82) 24%, transparent 52%); }
 
 .bigp { position: absolute; width: var(--mw); top: calc(var(--top) - 5.875rem); height: 5.125rem; display: flex; align-items: center; gap: 0.875rem; padding: 0 1rem; overflow: hidden; color: var(--ink); font-size: 0.875rem; line-height: 1.35; border: 1px solid var(--edge); border-radius: var(--r); background: rgb(var(--sb) / var(--op)); backdrop-filter: blur(var(--blur)); -webkit-backdrop-filter: blur(var(--blur)); opacity: 0; visibility: hidden; transition: opacity .25s, visibility .25s; }
 .scene .bigp { opacity: 1; visibility: visible; transition-delay: .2s; }
@@ -21,8 +22,6 @@
 .hint .hintbox { opacity: 1; visibility: visible; translate: -50% 0; }
 .hintbox button { width: 2.125rem; height: 2.125rem; font-size: 1.125rem; line-height: 1; color: inherit; }
 @media (max-height: 620px) { .hintbox { display: none; } }
-.bigp .cover { width: 3.375rem; height: 3.375rem; }
-.bigp .way { flex: 1; height: 3px; border-radius: 2px; background: var(--edge); overflow: hidden; } .bigp .way i { display: block; height: 100%; background: currentColor; transform-origin: left; }
 
 /* light: on the menu it breathes slowly, only the foot of the player keeps the beat */
 .lamp { position: absolute; left: 0; right: 0; pointer-events: none; opacity: 0; mix-blend-mode: plus-lighter; }
@@ -33,12 +32,13 @@
 /* text of the scene */
 .tell { position: absolute; left: max(1.5rem, 50% - var(--half)); width: 20rem; top: 0; bottom: var(--barh); display: flex; flex-direction: column; justify-content: center; visibility: hidden; opacity: 0; transition: opacity .2s; }
 .scene .tell { visibility: visible; opacity: 1; }
-.step h2 { font-size: 1.25rem; letter-spacing: -.01em; } .step h2 button { font: inherit; letter-spacing: inherit; text-align: left; display: flex; gap: 0.875rem; align-items: baseline; width: 100%; padding: 0.5625rem 0; color: var(--text); }
+.step h2 { font-size: 1.6875rem; letter-spacing: -.01em; scale: .74; transform-origin: 0 50%; opacity: .75; transition: scale .6s cubic-bezier(.45, 0, .15, 1), opacity .4s; } .step h2 button { font: inherit; letter-spacing: inherit; text-align: left; display: flex; gap: 0.875rem; align-items: baseline; width: 100%; padding: 0.5625rem 0; color: var(--text); }
 .step h2 i { font: 0.8125rem Consolas, monospace; width: 1.25rem; color: inherit; }
 .step:not(.on) h2 button:hover { text-decoration: underline; text-underline-offset: 0.25rem; }
-.step.on h2 { font-size: 1.6875rem; } .step.on h2 i { color: var(--signal); }
-.step .in { display: none; padding: 2px 0 1.25rem 2.125rem; } .step.on .in { display: block; animation: said .25s ease-out; }
-@keyframes said { from { opacity: 0; } }
+.step.on h2 { scale: 1; opacity: 1; } .step h2 i { transition: color .4s; } .step.on h2 i { color: var(--signal); }
+/* the text opens like a drawer, the headings only change their scale */
+.step { display: grid; grid-template-rows: auto 0fr; transition: grid-template-rows .6s cubic-bezier(.45, 0, .15, 1); } .step.on { grid-template-rows: auto 1fr; }
+.step .in { min-height: 0; overflow: hidden; padding: 0 0 0 2.125rem; opacity: 0; visibility: hidden; translate: 0 -.5rem; transition: opacity .3s, translate .6s cubic-bezier(.45, 0, .15, 1), visibility .3s; } .step.on .in { opacity: 1; visibility: inherit; translate: 0 0; transition-delay: .16s, 0s, 0s; } .step .in > :last-child { margin-bottom: 1.25rem; }
 .step .acts { margin-top: 1rem; } .step .range { font-size: 0.875rem; margin-top: 1rem; }
 .t.held { z-index: 5; box-shadow: 0 0.625rem 1.5rem rgb(0 0 0 / .35); }
 
@@ -46,13 +46,31 @@
   .desk::before { background: linear-gradient(0deg, rgb(var(--sb) / .82) 40%, transparent 62%); }
   .scene .slot, .bigp { left: calc(50% - var(--mw) / 2); width: var(--mw); --mw: min(44.75rem, 100% - 1.5rem); }
   .tell { left: max(1.25rem, 50% - 22.375rem); width: min(44.75rem, 100% - 2.5rem); top: calc(var(--top) + var(--mh) + 1.125rem); justify-content: flex-start; }
-  .step:not(.on) { display: none; } .step.on h2 { font-size: 1.5rem; } .step .in { padding: 0 0 0 2.125rem; }
+  .step:not(.on) { display: none; } .step h2 { font-size: 1.5rem; } .step .in { padding: 0 0 0 2.125rem; }
 }
 @media (max-width: 760px) { .bigp { display: none; } .step .in { padding-left: 0; font-size: 1rem; line-height: 1.45; } .step .acts { flex-wrap: nowrap; } .step .btn { padding: 0 0.875rem; font-size: 0.9375rem; white-space: nowrap; } }
 
 /* very low windows: no pinning, everything in the usual flow */
 .flat .film, .flat .desk { height: auto; } .flat .desk { position: relative; padding-bottom: 3.75rem; }
 .flat .slot { position: relative; left: auto; top: auto; margin: 1.5rem auto 0; height: 25rem; } .flat .bigp { display: none; }
-.flat .tell { position: static; visibility: visible; opacity: 1; width: min(84rem, 100% - 3rem); margin: 2.5rem auto 0; } .flat .step { display: block; } .flat .step .in { display: block; }
+.flat .tell { position: static; visibility: visible; opacity: 1; width: min(84rem, 100% - 3rem); margin: 2.5rem auto 0; } .flat .step { display: block; } .flat .step .in { opacity: 1; visibility: visible; translate: 0 0; }
 .step .set { margin-top: 1rem; border: 0; padding: 0; }
 @media (max-width: 760px) { .slot, .scene .slot { --mw: calc(100% - 1.5rem); } }
+
+/* the show on the first screen: a drawn pointer and one line about what it does (tour.js) */
+.hand { position: fixed; left: 0; top: 0; z-index: 70; pointer-events: none; opacity: 0; transition: opacity .25s; filter: drop-shadow(0 2px 3px rgb(0 0 0 / .35)); }
+.hand svg { display: block; transform-origin: 3px 2px; transition: scale .12s; } .hand.press svg { scale: .82; }
+.tour .hand { opacity: 1; }
+.tourcap { position: fixed; z-index: 39; left: 50%; bottom: calc(var(--barh) + 1.375rem); translate: -50% 0.375rem; padding: 0.5rem 0.875rem; white-space: nowrap; pointer-events: none; font-size: 0.9375rem; color: var(--onmain); background: var(--main); border-radius: 0.5rem; opacity: 0; transition: opacity .2s, translate .2s; }
+.tour .tourcap.on { opacity: 1; translate: -50% 0; }
+@media (max-width: 760px), (max-height: 620px) { .tourcap { display: none; } }
+@media (max-width: 760px) { #show { display: none; } } /* a touch stops the show anyway */
+
+/* the wallpaper is bright: a shade behind the headline */
+.desk::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: calc(1 - var(--k, 0)); background: linear-gradient(rgb(var(--sb) / .8), rgb(var(--sb) / .62) 26%, transparent 52%); } .solo .desk::after { opacity: 0; }
+/* the show clears the first screen when it needs the whole desk */
+.solo .hero { opacity: 0; translate: 0 -1.5rem; visibility: hidden; }
+
+/* the wallpaper goes a little slower than the page */
+#wall { height: 110%; translate: 0 var(--drift, 0); }
+@media (prefers-reduced-motion: reduce) { .step, .step .in, .step h2 { transition: none; } #wall { translate: none; } }

@@ -1,0 +1,19 @@
+/* The first screen: a headline and the film, nothing else moves. The live model is the next screen */
+.front { position: relative; min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; padding: 1.5rem 1.5rem 1.75rem; text-align: center; overflow: hidden; isolation: isolate; }
+.front .brand { margin: 0 0 .75rem; } .front h1 { max-width: 22em; }
+.front .acts { justify-content: center; margin: 1.125rem 0 0; }
+.front .under { display: block; margin: .75rem 0 0; font-size: .9375rem; color: var(--dim); } .front .under a { white-space: nowrap; }
+.reel { position: relative; flex: none; margin-top: 1.5rem; width: min(100%, 86rem, (100svh - 19.5rem) * 2); min-width: min(100%, 34rem); border-radius: 1rem; overflow: hidden; box-shadow: 0 0 0 1px rgb(255 255 255 / .12), 0 2rem 5rem -1rem rgb(0 0 0 / .55); }
+.reel video { display: block; width: 100%; height: auto; aspect-ratio: 2; background: #0a1b45; }
+.reel button { position: absolute; right: .75rem; top: .75rem; width: 2.5rem; height: 2.5rem; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / .45); color: #fff; opacity: 0; transition: opacity .2s; }
+.reel:hover button, .reel button:focus-visible, .reel.off button { opacity: 1; } .reel button svg { width: 1.125rem; height: 1.125rem; } @media (hover: none) { .reel button { opacity: .7; } }
+/* the colours of the film fall on the page, as the cover of a track does on the menu */
+#aura { position: absolute; z-index: -1; left: 50%; bottom: -14%; width: 118%; height: 92%; translate: -50% 0; filter: blur(4.5rem) saturate(1.25); opacity: .42; mask: linear-gradient(transparent, #000 45%); -webkit-mask: linear-gradient(transparent, #000 45%); pointer-events: none; }
+[data-theme=light] #aura { opacity: .3; }
+/* the page has its own taskbar only from the model on: the film shows one already */
+.bar { transition: transform .45s cubic-bezier(.3, .7, .2, 1), visibility .45s; } .oncover .bar { transform: translateY(130%); visibility: hidden; }
+.film { scroll-margin-top: -1.5rem; }
+@media (max-width: 760px) { .front { padding-inline: 1rem; } .front .acts { flex-wrap: wrap; } .front .under { display: block; font-size: .875rem; } .reel { border-radius: .75rem; } }
+@media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
+#flang { position: absolute; right: 1.5rem; top: 1.25rem; min-height: 2.25rem; padding: 0 .875rem; font-size: .875rem; font-weight: 400; background: none; } #flang:hover { background: var(--hover); }
+@media (max-width: 760px) { #flang { right: 1rem; top: 1rem; } }

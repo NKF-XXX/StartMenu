@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en" data-theme="light" data-skin="studio" data-look="islands">
+<html lang="en" data-theme="dark" data-skin="studio" data-look="strip">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>StartMenu: a tile Start menu and taskbar for Windows 11</title>
-<meta name="description" content="Free, open-source Start menu with tiles and a taskbar made of islands, for Windows 11. Try a working model in the browser.">
+<meta name="description" content="Free, open-source Start menu with tiles, widgets and a taskbar of your own, for Windows 11. Try a working model in the browser.">
 <meta property="og:title" content="StartMenu for Windows 11">
 <meta property="og:description" content="A Start menu and a taskbar you arrange yourself. Free and open source. Try it in the browser.">
 <meta property="og:image" content="https://nkf-xxx.github.io/StartMenu/images/2.0/card.png">
@@ -15,18 +15,33 @@
 <link rel="icon" href="images/logo.png">
 <link rel="stylesheet" href="site/style.css">
 <link rel="stylesheet" href="site/stage.css">
+<link rel="stylesheet" href="site/widgets.css">
+<link rel="stylesheet" href="site/front.css">
 <script>
 (function () {
   var d = document.documentElement, s = {}, q = new URLSearchParams(location.search);
   try { s = { l: localStorage.getItem('lang'), t: localStorage.getItem('theme') }; } catch (e) {}
   var l = q.get('lang') || s.l || (/^(ru|uk|be|kk)/i.test(navigator.language || '') ? 'ru' : 'en');
   d.lang = l === 'ru' ? 'ru' : 'en';
-  d.dataset.theme = s.t === 'light' || s.t === 'dark' ? s.t : 'light';
+  d.dataset.theme = s.t === 'light' || s.t === 'dark' ? s.t : 'dark';
 })();
 </script>
 </head>
 <body>
 <a class="skip" href="#real" data-ru="К описанию">Skip to description</a><a class="skip" href="#install" data-ru="К установке">Skip to install</a>
+
+<section class="front" id="front">
+  <button class="btn" type="button" id="flang"></button>
+  <canvas id="aura" width="32" height="16" aria-hidden="true"></canvas>
+  <p class="brand"><img src="images/logo.png" alt="" width="28" height="28">StartMenu <span data-ru="для Windows 11">for Windows 11</span></p>
+  <h1 data-ru="Меню «Пуск» с плитками и своя панель задач">A Start menu with tiles and a taskbar of your own</h1>
+  <p class="acts">
+    <a class="btn main" href="https://github.com/NKF-XXX/StartMenu/releases/latest/download/StartMenu-Setup.exe" data-ru="Скачать бесплатно">Download for free</a>
+    <a class="btn" href="#film" data-ru="Попробовать здесь">Try it here</a>
+  </p>
+  <p class="under"><span data-ru="Установщик, 18 МБ. Пока без подписи, Windows переспросит.">Installer, 18 MB. Not signed yet, so Windows will ask.</span> <a href="#install" data-ru="Как поставить">How to install</a></p>
+  <div class="reel"><video id="reel" muted loop playsinline preload="metadata" poster="images/2.0/hero.webp" width="1600" height="800"></video><button type="button" id="reelstop"></button></div>
+</section>
 
 <div class="film" id="film">
 <header class="desk" id="top">
@@ -34,21 +49,16 @@
   <div class="wrap hero" id="hero">
     <div class="intro">
       <div>
-        <p class="brand"><img src="images/logo.png" alt="" width="28" height="28">StartMenu <span data-ru="для Windows 11">for Windows 11</span></p>
-        <h1 data-ru="Меню «Пуск» с плитками и своя панель задач">A Start menu with tiles and a taskbar of your own</h1>
-        <p class="lead" data-ru="Бесплатная замена стандартным. Всё ниже можно трогать: двигайте плитки и островки.">A free replacement for the standard ones. Everything below works: move the tiles and islands.</p>
-        <p class="acts">
-          <a class="btn main" href="https://github.com/NKF-XXX/StartMenu/releases/latest/download/StartMenu-Setup.exe" data-ru="Скачать">Download</a>
-          <a class="btn" href="#install" data-ru="Как поставить">How to install</a>
-        </p>
-        <p class="under" data-ru="Сразу скачается установщик, 18 МБ. Пока без подписи, Windows переспросит.">The installer downloads at once, 18 MB. Not signed yet, so Windows will ask.</p>
+        <h2 class="h1" data-ru="Теперь попробуйте сами">Now try it yourself</h2>
+        <p class="lead" data-ru="Меню и панель на этом экране живые: щёлкайте и двигайте всё, что видите. Или посмотрите, как это делает курсор.">The menu and the taskbar on this screen are live: click and move anything you see. Or watch the pointer do it.</p>
+        <p class="acts"><button class="btn" type="button" id="show" hidden></button></p>
         <ul class="facts0"><li data-ru="<b>0 ₽</b> и без рекламы"><b>$0</b>, no ads</li><li data-ru="<b>≈ 70 МБ</b> памяти"><b>≈ 70 MB</b> of memory</li><li data-ru="<b>12</b> языков"><b>12</b> languages</li></ul>
       </div>
       <div class="tune" role="group" aria-label="Look">
         <h2 data-ru="Выберите вид, меню ниже сразу изменится">Pick a look, the menu below changes at once</h2>
         <div class="seg" id="skins" role="radiogroup" aria-label="Style"></div>
         <p class="skinnote" id="skinnote" aria-live="polite"></p>
-        <div class="set"><svg class="i"><use href="#i-set"/></svg><span><b data-ru="Панель внизу">The bar below</b><small data-ru="Частями или целиком">In pieces or whole</small></span><span class="seg" id="looks0" role="radiogroup" aria-label="Bar shape"></span></div>
+        <div class="set"><svg class="i"><use href="#i-set"/></svg><span><b data-ru="Панель внизу">The bar below</b><small data-ru="Сплошная или островками">Solid or in islands</small></span><span class="seg" id="looks0" role="radiogroup" aria-label="Bar shape"></span></div>
         <label class="set"><svg class="i"><use href="#i-photo"/></svg><span><b data-ru="Непрозрачность">Opacity</b><small data-ru="Чем меньше, тем виднее обои">Less shows more wallpaper</small></span>
           <span class="slide"><input id="op" type="range" min="0" max="100"><output id="opv"></output></span></label>
         <label class="set"><svg class="i"><use href="#i-grid"/></svg><span><b data-ru="Размытие">Blur</b><small id="blursay"></small></span><input class="sw" id="blur" type="checkbox" role="switch" checked></label>
@@ -57,8 +67,8 @@
     </div>
   </div>
   <div class="wing left" id="wingl"></div><div class="wing right" id="wingr"></div>
-  <div class="bigp" id="bigp" aria-hidden="true"></div>
-  <div class="slot" id="slot"><div class="away" id="away"><header><h2 data-ru="Что в программе">What is inside</h2><button class="btn main" type="button" id="reopen" data-ru="Открыть меню">Open the menu</button></header><ul><li><i><svg class="i"><use href="#i-grid"/></svg></i><span><b data-ru="Плитки и группы">Tiles and groups</b><small data-ru="Раскладывайте программы как удобно и меняйте размер.">Lay your apps out the way you like, in any size.</small></span></li><li><i><svg class="i"><use href="#i-find"/></svg></i><span><b data-ru="Поиск">Search</b><small data-ru="Программы, файлы, параметры Windows и примеры вроде 12*7.">Apps, files, Windows settings, even sums like 12*7.</small></span></li><li><i><svg class="i"><use href="#i-rows"/></svg></i><span><b data-ru="Панель из островков">A bar made of islands</b><small data-ru="Часы, плеер, звук, таймер: оставьте только нужное.">Clock, player, sound, timer: keep only what you need.</small></span></li><li><i><svg class="i"><use href="#i-cal"/></svg></i><span><b data-ru="Виджеты">Widgets</b><small data-ru="Календарь с делами, погода, микшер, заметки.">Calendar with tasks, weather, mixer, notes.</small></span></li><li><i><svg class="i"><use href="#i-pen"/></svg></i><span><b data-ru="Пять стилей">Five styles</b><small data-ru="Тёмные и светлые, сплошные и прозрачные.">Dark and light, solid or see-through.</small></span></li><li><i><svg class="i"><use href="#i-set"/></svg></i><span><b data-ru="Легко вернуть">Easy to undo</b><small data-ru="Системные файлы Windows не меняются.">Windows system files stay as they are.</small></span></li></ul></div><div class="menu" id="menu" role="region" aria-label="Start menu"></div></div>
+  <div class="bigp" id="bigp" role="group"></div>
+  <div class="slot" id="slot"><div class="away" id="away"><header><h2 data-ru="Что в программе">What is inside</h2><button class="btn main" type="button" id="reopen" data-ru="Открыть меню">Open the menu</button></header><ul><li><i><svg class="i"><use href="#i-grid"/></svg></i><span><b data-ru="Плитки и группы">Tiles and groups</b><small data-ru="Раскладывайте программы как удобно и меняйте размер.">Lay your apps out the way you like, in any size.</small></span></li><li><i><svg class="i"><use href="#i-find"/></svg></i><span><b data-ru="Поиск">Search</b><small data-ru="Программы, файлы, параметры Windows и примеры вроде 12*7.">Apps, files, Windows settings, even sums like 12*7.</small></span></li><li><i><svg class="i"><use href="#i-rows"/></svg></i><span><b data-ru="Своя панель задач">A taskbar of your own</b><small data-ru="Часы, плеер, звук, таймер: оставьте только нужное.">Clock, player, sound, timer: keep only what you need.</small></span></li><li><i><svg class="i"><use href="#i-cal"/></svg></i><span><b data-ru="Виджеты">Widgets</b><small data-ru="Календарь с делами, погода, микшер, заметки.">Calendar with tasks, weather, mixer, notes.</small></span></li><li><i><svg class="i"><use href="#i-pen"/></svg></i><span><b data-ru="Пять стилей">Five styles</b><small data-ru="Тёмные и светлые, сплошные и прозрачные.">Dark and light, solid or see-through.</small></span></li><li><i><svg class="i"><use href="#i-set"/></svg></i><span><b data-ru="Легко вернуть">Easy to undo</b><small data-ru="Системные файлы Windows не меняются.">Windows system files stay as they are.</small></span></li></ul></div><div class="menu" id="menu" role="region" aria-label="Start menu"></div></div>
   <div class="tell" id="tell"></div>
 </header>
 </div>
@@ -108,9 +118,9 @@
 
 <section id="panel">
   <div class="wrap sec">
-    <div class="name"><i aria-hidden="true">02</i><h2 data-ru="Панель из островков">A taskbar made of islands</h2></div>
+    <div class="name"><i aria-hidden="true">02</i><h2 data-ru="Панель, которую собираете вы">A taskbar you put together</h2></div>
     <div class="cont">
-      <p class="lead" data-ru="Включите островок, и он встанет на панель внизу. Перетащите его, куда удобно. Выключите, и он уйдёт.">Turn an island on and it lands on the bar below. Drag it where you want it. Turn it off and it goes.</p>
+      <p class="lead" data-ru="Панель может быть сплошной полосой или отдельными островками. Включите элемент, и он встанет на панель внизу. Перетащите его, куда удобно. Выключите, и он уйдёт.">The bar can be one solid strip or separate islands. Turn an item on and it lands on the bar below. Drag it where you want it. Turn it off and it goes.</p>
       <div class="cat" id="cat"></div>
       <p class="catnote" id="catnote" aria-live="polite"></p>
       <div class="look">
@@ -233,7 +243,10 @@
 <script src="site/music.js"></script>
 <script src="site/forms.js"></script>
 <script src="site/demo.js"></script>
+<script src="site/widgets.js"></script>
 <script src="site/stage.js"></script>
+<script src="site/tour.js"></script>
+<script src="site/front.js"></script>
 <script src="site/count.js"></script>
 </body>
 </html>

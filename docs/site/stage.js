@@ -5,7 +5,7 @@
 const D = document.documentElement, $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const { bar, menu, slot, isle, closePop, ic, cover, L, base, docked } = Demo;
 const still = matchMedia('(prefers-reduced-motion: reduce)'), film = $('#film'), tell = $('#tell'), bigp = $('#bigp');
-const light = () => D.dataset.theme === 'light', STEPS = 6.3;
+const light = () => D.dataset.theme === 'light', STEPS = 6.8;
 let U = 1; // size of the page: 1 on a usual screen, more on a big one
 const unit = () => (film.offsetHeight - film.firstElementChild.offsetHeight) / STEPS || 1;
 
@@ -25,12 +25,12 @@ function shine(el, H, x, w, above) {
 const lamps = [0, 1].map(() => { const e = document.createElement('i'); e.className = 'lamp'; return e; });
 let beat = 0, vis = [0, 0];
 function frame(now) {
-  requestAnimationFrame(frame); if (document.hidden) return;
+  requestAnimationFrame(frame); if (document.hidden) return; look(now);
   const wide = bigp.offsetWidth > 0, isl = isle('player'), to = Music.on ? Math.min(1, Music.loud() * 2.8) : 0;
   beat += (to - beat) * (to > beat ? .4 : .1); if (beat < .003) beat = 0;
   const [a, b] = colours();
   [isl, bigp].forEach(e => { if (!e) return; e.style.setProperty('--beat', beat.toFixed(3)); if (e._c !== a) { e._c = a; e.style.setProperty('--la', `hsl(${a})`); e.style.setProperty('--lb', `hsl(${b})`); } });
-  const want = [scene >= 0 && wide && (scene === 0 || Music.on) ? 1 : 0, isl && (Music.on || scene === 0) ? 1 : 0];
+  const want = [wide && !D.matches('.noplay, .shut') && (scene === 0 || Music.on) ? 1 : 0, isl && (Music.on || scene === 0) ? 1 : 0];
   vis = vis.map((v, i) => still.matches ? want[i] : Math.abs(want[i] - v) < .004 ? want[i] : v + (want[i] - v) * .07);
   if (lamps[0].parentNode !== menu) menu.append(...lamps);
   const power = (light() ? .26 : .42) * (still.matches ? 1 : .86 + .14 * Math.sin(now / 1100));
@@ -41,7 +41,6 @@ function frame(now) {
     lamps[0].style.opacity = vis[0] * power;
   }
   if (!vis[0]) lamps[0].style.opacity = 0; if (!vis[1]) lamps[1].style.opacity = 0;
-  const w = scene >= 0 && $('.way i', bigp); if (w) w.style.transform = `scaleX(${Music.pos() / Music.length()})`;
 }
 
 /* ---------- scenes ---------- */
@@ -57,22 +56,21 @@ function write() {
   tell.innerHTML = texts.map((t, i) => `<article class="step" data-i="${i}"><h2><button type="button"><i>${String(i + 1).padStart(2, '0')}</i>${L(t[1], t[2])}</button></h2><div class="in"><p>${L(t[3], t[4])}</p>${
     t[0] === 'light' ? `<p class="acts"><button class="btn" type="button" data-play></button><button class="btn" type="button" data-next>${L('Next cover', 'Другая обложка')}</button></p>`
     : t[0] === 'op' || t[0] === 'blur' ? `${t[0] === 'blur' ? `<label class="set"><svg class="i"><use href="#i-grid"/></svg><b>${L('Blur', 'Размытие')}</b><input class="sw" type="checkbox" role="switch" data-off></label>` : ''}<label class="range"><span>${t[0] === 'blur' ? L('Strength', 'Сила') : L(t[1], t[2])}</span><output></output><input type="range" min="0" max="${t[0] === 'op' ? 100 : 40}" data-set="${t[0]}"></label>` : ''}</div></article>`).join('');
-  $$('h2 button', tell).forEach((b, i) => b.onclick = () => { if (!flat) scrollTo({ top: film.offsetTop + (i + 1) * unit() }); });
+  $$('h2 button', tell).forEach((b, i) => b.onclick = () => { if (!flat) scrollTo({ top: film.offsetTop + (i + 1.5) * unit() }); });
   $('[data-play]', tell).onclick = () => Music.toggle(); $('[data-next]', tell).onclick = () => Music.go(1);
   $$('[data-set]', tell).forEach(r => r.oninput = () => { own[r.dataset.set] = +r.value; if (r.dataset.set === 'blur') own.off = false; apply(); });
   const sw = $('[data-off]', tell); sw.onchange = () => { own.off = !sw.checked; apply(); };
   music(); $$('.step', tell).forEach((e, i) => e.classList.toggle('on', i === Math.max(scene, 0))); apply();
 }
 function music() {
-  const t = Music.tracks[Music.i], p = $('[data-play]', tell); if (!p) return;
-  bigp.innerHTML = `${cover(Music.i)}<div><b>${t.title}</b><br>${t.by}</div><div class="way"><i></i></div>${ic(Music.on ? 'pause' : 'play')}${ic('next')}`;
-  p.innerHTML = ic(Music.on ? 'pause' : 'play') + (Music.on ? L('Pause', 'Пауза') : L('Play music', 'Включить музыку'));
+  const p = $('[data-play]', tell); if (!p) return;
+    p.innerHTML = ic(Music.on ? 'pause' : 'play') + (Music.on ? L('Pause', 'Пауза') : L('Play music', 'Включить музыку'));
 }
 let now = [], glide = 0;
 function apply(soft) { // soft: a new scene, the values slide to their place
   cancelAnimationFrame(glide); const from = now, to = goal(), t0 = performance.now();
   if (!soft || !from.length || still.matches) return set(to);
-  (function go(t) { const k = Math.min(1, Math.max(0, (t - t0) / 400)), e = 1 - (1 - k) ** 3; set(to.map((v, i) => Math.round(from[i] + (v - from[i]) * e))); if (k < 1) glide = requestAnimationFrame(go); })(t0);
+  (function go(t) { const k = Math.min(1, Math.max(0, (t - t0) / 750)), e = k < .5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2; set(to.map((v, i) => Math.round(from[i] + (v - from[i]) * e))); if (k < 1) glide = requestAnimationFrame(go); })(t0);
 }
 function goal() {
   let [op, bl] = base();
@@ -85,27 +83,56 @@ function set([op, bl]) {
   D.style.setProperty('--op', op / 100); D.style.setProperty('--blur', bl + 'px');
   $$('[data-set]', tell).forEach(r => { const v = r.dataset.set === 'op' ? op : bl; r.value = v; r.previousElementSibling.textContent = v + (r.dataset.set === 'op' ? ' %' : ' px'); });
 }
-function size() { // room for the menu: what the headline leaves free, or the middle of the scene
-  U = parseFloat(getComputedStyle(D).fontSize) / 16; const H = innerHeight, floor = H - 86 * U, hero = $('#hero'), top = hero.offsetTop + hero.offsetHeight + 22 * U;
+function size(inner) { // room for the menu: what the headline leaves free, or the middle of the scene
+  U = parseFloat(getComputedStyle(D).fontSize) / 16; const H = innerHeight, floor = H - 86 * U, hero = $('#hero'), solo = D.classList.contains('solo') || !hero.offsetHeight, top = solo ? 18 * U : hero.offsetTop + hero.offsetHeight + 16 * U;
   const f = floor - top < 210 * U; if (f !== flat) { flat = f; D.classList.toggle('flat', f); }
-  let mh = Math.min(460 * U, floor - top), y = floor - mh;
+  // the player and the row of folded widgets stand above the menu if there is room
+  const up = (D.classList.contains('noplay') ? 56 : 146) * U, deck = !flat && innerWidth > 760 && floor - top - up > 216 * U; D.classList.toggle('deck', deck); D.classList.toggle('tight', !deck);
+  let mh = Math.min(460 * U, floor - top - (deck ? up : 0)), y = floor - mh;
   if (scene >= 0) {
     if (innerWidth > 1160) { mh = Math.min(400 * U, H - 194 * U); y = (H - mh - 154 * U) / 2 + 94 * U; }
     else { const p = innerWidth > 760 && H > 860 ? 94 : 0; bigp.style.display = p ? '' : 'none'; mh = Math.min(390, H * .44); y = 20 + p; }
   }
   if (innerWidth > 1160) bigp.style.display = '';
+  D.classList.toggle('tall', deck && scene < 0 && mh > 390 * U);
   D.style.setProperty('--mh', Math.round(mh) + 'px'); D.style.setProperty('--top', Math.round(y) + 'px');
+  if (inner !== true) { ends = null; if (stage === 1) between(ease(Math.min(1, q))); }
 }
-function look() {
-  const p = -film.getBoundingClientRect().top / unit() - .5, was = scene, gone = film.getBoundingClientRect().bottom < innerHeight * .4;
-  if (was === 4 && film.getBoundingClientRect().bottom < innerHeight - 8) { stop(); closePop(); }
-  scene = flat || p < 0 ? -1 : gone ? 5 : Math.min(4, Math.floor(p));
-  if (scene === 5) { if (was !== 5) { stop(); if (was === 4) closePop(); D.classList.contains('scene') && apply(); showHint(); } return; }
-  if (scene !== was) {
-    stop(); user = false; if (was === 4) closePop(); if (docked()) Demo.open();
-    D.classList.add('go'); D.classList.toggle('scene', scene >= 0);
-    $$('.step', tell).forEach((e, i) => e.classList.toggle('on', i === Math.max(scene, 0))); size(); apply(true); act(); showHint();
+/* the way from the first screen to the scene follows the wheel: both places are measured, the menu stands between them */
+let q = 0, at = 0, ends = null, stage = 0; // q: smoothed scroll, 1 is the start of the first scene; stage: 0 first screen, 1 on the way, 2 scene
+const ease = k => k * k * k * (k * (k * 6 - 15) + 10), mix = (a, b, k) => a + (b - a) * k;
+const cell = () => { const e = $('.tiles', menu); return e ? parseFloat(getComputedStyle(e).gridTemplateColumns) || 0 : 0; };
+const place = () => [slot, bigp].map(e => ({ l: e.offsetLeft, t: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight, o: +getComputedStyle(e).opacity })).concat(cell());
+function free() { [slot, bigp].forEach(e => ['left', 'top', 'width', 'height', 'opacity', 'visibility'].forEach(k => e.style[k] = '')); menu.style.removeProperty('--c'); }
+function measure() {
+  const was = scene; free(); D.classList.add('still');
+  D.classList.remove('scene'); scene = -1; size(true); const a = place(); D.classList.add('scene'); scene = 0; size(true); const b = place();
+  D.classList.toggle('scene', stage === 2); scene = was; size(true); D.classList.remove('still'); ends = [a, b];
+}
+function between(k) {
+  if (!ends) measure(); const [a, b] = ends;
+  [slot, bigp].forEach((e, i) => { const s = e.style, m = n => mix(a[i][n], b[i][n], k) + 'px'; if (!b[i].w || (i && !a[i].w)) return; s.left = m('l'); s.top = m('t'); s.width = m('w'); s.height = m('h'); if (i) { const o = mix(a[1].o, b[1].o, k); s.opacity = o; s.visibility = o > .01 ? 'visible' : 'hidden'; } });
+  if (docked() && a[2] && b[2]) menu.style.setProperty('--c', mix(a[2], b[2], k) + 'px');
+}
+function look(now = performance.now()) {
+  const box = film.getBoundingClientRect(), want = flat ? 0 : Math.max(0, Math.min(STEPS + 1, -box.top / unit())), dt = Math.min(64, now - at); at = now;
+  q = still.matches || Math.abs(want - q) < .0008 ? want : q + (want - q) * (1 - Math.exp(-dt / 110));
+  if (q === look.q && look.f === flat) return; look.q = q; look.f = flat;
+  const k = ease(Math.min(1, q)), to = q >= 1 ? 2 : q > .002 ? 1 : 0, was = scene, gone = box.bottom < innerHeight * .4;
+  D.style.setProperty('--k', k.toFixed(4)); D.style.setProperty('--drift', (Math.min(1, q / STEPS) * -9).toFixed(3) + '%');
+  if (to !== stage) {
+    if (stage === 0) { if (docked()) Demo.open(); closePop(); }
+    stage = to; D.classList.toggle('mid', to === 1); D.classList.toggle('scene', to === 2);
+    if (to !== 1) free();
   }
+  scene = stage < 2 ? -1 : gone ? 5 : Math.min(4, Math.floor(q - 1));
+  if (look.s !== stage) { look.s = stage; size(true); } // the sizes belong to the place we are in
+  if (stage === 1) between(k);
+  if (was === 4 && box.bottom < innerHeight - 8) { stop(); closePop(); }
+  if (scene === was) return;
+  if (scene === 5) { stop(); if (was === 4) closePop(); apply(); showHint(); return; }
+  stop(); user = false; if (was === 4) closePop();
+  $$('.step', tell).forEach((e, i) => e.classList.toggle('on', i === Math.max(scene, 0))); apply(true); act(); showHint();
 }
 
 /* the player goes away together with the menu */
@@ -115,7 +142,7 @@ new MutationObserver(() => D.classList.toggle('shut', menu.classList.contains('o
 const hint = document.createElement('div'); hint.className = 'hintbox'; film.after(hint);
 let hinted = false; try { hinted = !!localStorage.getItem('moved'); } catch (e) {}
 function drawHint() {
-  const t = matchMedia('(pointer: coarse)').matches ? L('Hold an island and move it', 'Задержите палец на островке и ведите') : L('These islands move: drag any of them', 'Островки можно двигать: перетащите любой');
+  const t = matchMedia('(pointer: coarse)').matches ? L('Hold an item on the bar and move it', 'Задержите палец на элементе панели и ведите') : L('The taskbar is yours to arrange: drag anything on it', 'Панель собираете вы: перетащите на ней что угодно');
   hint.innerHTML = `<span>${t}</span><button type="button" aria-label="${L('Hide the hint', 'Убрать подсказку')}">×</button>`;
   $('button', hint).onclick = () => { hinted = true; Demo.moved(); };
 }
@@ -157,9 +184,10 @@ const mine = e => { if (scene >= 3 && e.isTrusted && !user) { user = true; stop(
 [bar, menu].forEach(e => { e.addEventListener('pointermove', mine); e.addEventListener('pointerdown', mine, true); }); Demo.pop.addEventListener('pointermove', mine);
 
 Music.listen(music); drawHint(); write(); size(); look();
-addEventListener('scroll', look, { passive: true }); addEventListener('resize', () => { D.classList.remove('go'); size(); look(); });
+addEventListener('resize', () => { size(); look.q = -1; });
 new MutationObserver(() => { drawHint(); write(); size(); }).observe(D, { attributeFilter: ['lang'] });
 new MutationObserver(() => { if (scene < 0) return; apply(); }).observe(D, { attributeFilter: ['data-skin'] });
-if (document.fonts) document.fonts.ready.then(size);
+if (document.fonts) document.fonts.ready.then(() => size());
 requestAnimationFrame(frame);
+document.addEventListener('desk', () => size()); Demo.size = () => size();
 })();

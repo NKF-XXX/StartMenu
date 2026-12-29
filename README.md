@@ -15,6 +15,23 @@ A tile Start menu and a taskbar of your own for Windows 11. Free and open source
 
 </div>
 
+<img src="docs/images/2.0/hero_en.webp" width="100%" alt="StartMenu: the four squares of the logo become the tiles of the menu, then the player, widgets, the taskbar windows, a timer and the styles">
+
+<sub>Built from the <a href="https://nkf-xxx.github.io/StartMenu/">live model on the site</a>, with made-up apps and data. The real program is below.</sub>
+
+<details>
+<summary>See it in use: player, widgets and taskbar, 54 seconds</summary>
+
+**Player and widgets.** The cover lights the menu, widgets fold into small squares and move from side to side.
+
+<img src="docs/images/2.0/film_en.webp" alt="The player over the menu lights up, folds and comes back; volume sliders move; widgets fold and are dragged to the other side">
+
+**Taskbar.** Volume of every app, internet speed, weather, tasks and a timer, one click away. Everything on it can be dragged.
+
+<img src="docs/images/2.0/film_bar_en.webp" alt="A click on the solid taskbar opens the volume mixer, internet speed, a calendar with weather and a timer; an island is dragged along the bar">
+
+</details>
+
 <img src="docs/images/2.0/desk.webp" alt="StartMenu on a real desktop: tiles, a player and a solid taskbar over the wallpaper">
 
 <sub>A real desktop in daily use: Studio style, 0 % opacity with blur, solid taskbar. The track, cities and other personal details are blurred.</sub>
@@ -27,9 +44,9 @@ The [project page](https://nkf-xxx.github.io/StartMenu/) has a working model of 
 
 **Taskbar (optional).** Replaces the Windows taskbar while StartMenu is running, at any edge of the screen, with auto-hide if you want it. It is made of islands: apps, tray, clock, player, sound, timer, notes, network speed and more. Add the ones you need and drag them into place. Developers can write their own islands: a folder with `island.json` and, if needed, a script.
 
-<img src="docs/images/2.0/bars_en.webp" alt="Islands, a solid strip and one plate">
+<img src="docs/images/2.0/bars_en.webp" alt="A solid strip, islands and one plate">
 
-<sub>One taskbar, three shapes: islands, a solid strip, one plate.</sub>
+<sub>One taskbar, three shapes: a solid strip, islands, one plate.</sub>
 
 **Several monitors (new, not yet tested on two real screens).** Another monitor can show a copy of the main bar without the tray, only the Start button, or its own set of islands. By default it keeps the Windows taskbar. If you have two monitors, [tell us how it works](https://nkf-xxx.github.io/StartMenu/feedback.html?lang=en&info=readme).
 

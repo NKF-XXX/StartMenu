@@ -5,7 +5,7 @@ window.Music = (function () {
     { title: 'Slow Harbour', by: 'Aurora Drift', bpm: 70, bars: 32, seed: 23, c: ['#30445e', '#e6d3b1'], ch: [[45, 52, 57, 60], [41, 48, 57, 60], [48, 52, 55, 60], [43, 50, 55, 59]], sc: [64, 67, 69, 72, 74, 76] },
     { title: 'Paper Trains', by: 'Aurora Drift', bpm: 104, bars: 48, seed: 91, c: ['#1d5f57', '#a6d98c'], ch: [[52, 55, 59, 62], [48, 55, 59, 64], [43, 50, 59, 62], [50, 54, 57, 62]], sc: [64, 67, 69, 71, 74, 76, 79] }
   ];
-  let ctx, out, ear, wave, echo, noise, on = false, cur = 0, step = 0, next = 0, vol = .6, mute = false, timer, base = 0, baseStep = 0;
+  let ctx, out, ear, wave, echo, noise, on = false, cur = 0, step = 0, next = 0, vol = .6, mute = false, timer, base = 0, baseStep = 0, silent = 0; // silent: the show on the first screen, plays without sound
   const subs = [], hz = m => 440 * Math.pow(2, (m - 69) / 12);
   const T = () => tracks[cur], sl = () => 60 / T().bpm / 4, total = () => T().bars * 16;
   const rnd = n => { const x = Math.sin((n + 1) * 12.9898 + T().seed * 78.233) * 43758.5453; return x - Math.floor(x); };
@@ -54,11 +54,13 @@ window.Music = (function () {
   const say = () => subs.forEach(f => f());
   const level = () => { if (out) out.gain.setTargetAtTime(mute ? 0 : vol * vol, ctx.currentTime, .02); };
   const api = {
-    tracks, get on() { return on; }, get i() { return cur; }, get vol() { return vol; }, get mute() { return mute; },
-    loud() { if (!on || !ear) return 0; ear.getFloatTimeDomainData(wave); let s = 0; for (const v of wave) s += v * v; return Math.min(1, Math.sqrt(s / wave.length) * 5); },
+    tracks, get on() { return on || !!silent; }, get i() { return cur; }, get vol() { return vol; }, get mute() { return mute; },
+    mime(v) { if (on || !v === !silent) return; if (!v) step = 0; silent = v ? performance.now() : 0; say(); },
+    loud() { if (silent) { const t = performance.now() / 1000; return .22 + .14 * Math.sin(t * 8.8) * Math.sin(t * 2.1); } if (!on || !ear) return 0; ear.getFloatTimeDomainData(wave); let s = 0; for (const v of wave) s += v * v; return Math.min(1, Math.sqrt(s / wave.length) * 5); },
     length: () => total() * sl(),
-    pos: () => on ? Math.max(0, Math.min(total(), baseStep + (ctx.currentTime - base) / sl())) * sl() : step * sl(),
+    pos: () => silent ? step * sl() + (performance.now() - silent) / 1000 : on ? Math.max(0, Math.min(total(), baseStep + (ctx.currentTime - base) / sl())) * sl() : step * sl(),
     toggle() {
+      silent = 0;
       if (on) { step = Math.floor(api.pos() / sl()); on = false; clearInterval(timer); restart(); }
       else { if (!ctx) init(); ctx.resume(); on = true; restart(); level(); pump(); timer = setInterval(pump, 80); }
       say();

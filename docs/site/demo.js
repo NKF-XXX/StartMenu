@@ -1,5 +1,6 @@
 (function () {
 'use strict';
+const Demo = window.Demo = {};
 const D = document.documentElement, $ = (s, r) => (r || document).querySelector(s), $$ = (s, r) => [...(r || document).querySelectorAll(s)];
 const ru = () => D.lang === 'ru', L = (en, r) => ru() ? r : en;
 const loc = () => ru() ? 'ru-RU' : 'en-GB';
@@ -42,7 +43,7 @@ const pict = n => `<i class="a pic">${P[n].slice(2).map((s, i) => `<svg viewBox=
 const icon = k => own[k] ? pict(own[k]) : app(A[k][2], A[k][3]);
 
 /* ---------- popup ---------- */
-const pop = $('#pop'); let popFor = null, popDraw = null;
+const pops = {}, pop = $('#pop'); let popFor = null, popDraw = null;
 function closePop(focus) { if (pop.hidden) return; pop.hidden = true; const f = popFor; popFor = popDraw = null; if (f) { f.setAttribute('aria-expanded', 'false'); if (focus) f.focus(); } }
 function place(x, top) {
   const r = pop.getBoundingClientRect();
@@ -51,11 +52,11 @@ function place(x, top) {
 }
 function openPop(from, draw) {
   if (popFor === from) return closePop(true);
-  closePop(); popFor = from; popDraw = draw; pop.hidden = false; pop.innerHTML = ''; draw(pop);
+  closePop(); popFor = from; popDraw = draw; pop.hidden = false; pop.className = 'pop'; pop.onclick = null; pop.innerHTML = ''; draw(pop);
   const r = from.getBoundingClientRect(); place(r.left + r.width / 2, r.top - 12); from.setAttribute('aria-expanded', 'true');
 }
 function menuAt(x, y, items) {
-  closePop(); pop.hidden = false; pop.innerHTML = items.map((m, i) => `<button class="row" data-n="${i}">${m[2] || ''}${esc(m[0])}</button>`).join('');
+  closePop(); pop.hidden = false; pop.className = 'pop'; pop.onclick = null; pop.innerHTML = items.map((m, i) => `<button class="row" data-n="${i}">${m[2] || ''}${esc(m[0])}</button>`).join('');
   place(x, y - 4); if (y < 200) pop.style.top = y + 6 + 'px';
   $$('.row', pop).forEach(b => b.onclick = () => { closePop(); items[b.dataset.n][1](); });
   $('.row', pop).focus({ preventScroll: true });
@@ -185,8 +186,8 @@ menu.addEventListener('click', e => {
   else if (d.layer) { layer = +d.layer; view = 'tiles'; query = ''; drawMenu(); }
   else if (d.copy) navigator.clipboard && navigator.clipboard.writeText(d.copy).then(() => { hint(L('Copied', 'Скопировано')); tell(L('Copied', 'Скопировано')); }, () => {});
   else if (d.k) launch(d.k);
-  else if (d.do === 'theme') setTheme();
-  else if (d.do === 'sound') openPop(b, volPop);
+  else if (d.do === 'theme') spread(setTheme);
+  else if (d.do === 'sound') openPop(b, pops.vol);
   else if (d.do === 'power') hint(L('Sleep, restart and shut down live here.', 'Здесь сон, перезагрузка и выключение.'));
 });
 menu.addEventListener('input', e => { if (e.target.id === 'q') { query = e.target.value; sel = 0; drawGroups(); } });
@@ -243,7 +244,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape') dock(); });
 const skins = [['studio', 'Studio', 'Studio', 70, 'Strict, with thin lines. The most polished one.', 'Строгий, с тонкими линиями. Самый проработанный.'], ['classic', 'Classic', 'Классический', 72, 'Plain tiles in quiet groups.', 'Простые плитки в спокойных группах.'], ['bento', 'Bento', 'Bento', 80, 'Rounded blocks in colour.', 'Скруглённые цветные блоки.'], ['fluent', 'Fluent', 'Fluent', 62, 'Light, close to Windows 11 itself.', 'Лёгкий, ближе к самой Windows 11.'], ['glass', 'Glass', 'Стекло', 14, 'Almost clear, with a bright rim.', 'Почти прозрачный, со светлой кромкой.']];
 function segs(box, list, get, set) {
   box.innerHTML = list.map(s => `<button type="button" role="radio" aria-checked="${s[0] === get()}" tabindex="${s[0] === get() ? 0 : -1}" data-v="${s[0]}">${box.id === 'skins' ? `<i class="mini" data-mini="${s[0]}" aria-hidden="true"><b><s></s><u></u>${[["#2f6fde", "#0a93d1", "#d5434a"], ["#d13c8c", "#0e9f6e", "#e0670f"]].map(g => `<em>${g.map(k => `<q style="--k:${k}"></q>`).join("")}</em>`).join("")}</b></i>` : ''}${L(s[1], s[2])}</button>`).join('');
-  box.onclick = e => { const b = e.target.closest('button'); if (b) { set(b.dataset.v); segs(box, list, get, set); } };
+  box.onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.v !== get()) spread(() => { set(b.dataset.v); segs(box, list, get, set); }); };
   box.onkeydown = e => {
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (!d) return; e.preventDefault();
     set(list[(list.findIndex(s => s[0] === get()) + d + list.length) % list.length][0]); segs(box, list, get, set); $('[aria-checked=true]', box).focus();
@@ -255,6 +256,12 @@ function skinNote() {
   const n = $('#skinnote'), s = D.dataset.skin;
   const d = skins.find(k => k[0] === s);
   n.innerHTML = L(d[4], d[5]) + (s === 'studio' ? '' : ' ' + L('May have rough edges.', 'Возможны огрехи.') + ` <button class="link" type="button" data-feedback>${L('Report', 'Сообщить')}</button>`);
+}
+/* the change spreads over the screen from the pressed button; without support it is instant */
+let at = [innerWidth / 2, innerHeight / 2]; addEventListener('pointerdown', e => { at = [e.clientX, e.clientY]; }, true);
+function spread(work, x, y) {
+  if (!document.startViewTransition || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return work();
+  D.style.setProperty('--sx', (x ?? at[0]) + 'px'); D.style.setProperty('--sy', (y ?? at[1]) + 'px'); const t = document.startViewTransition(work); [t.ready, t.finished, t.updateCallbackDone].forEach(p => p.catch(() => {}));
 }
 function setSkin(v) { D.dataset.skin = v; setOp(skins.find(s => s[0] === v)[3]); skinNote(); }
 op.oninput = () => { setOp(op.value); if (thinned) { thinned = false; blurSay(); } };
@@ -280,7 +287,7 @@ const example = () => L('example numbers', 'числа для примера');
 const isles = {
   start: { fixed: 1, html: () => act('start', ic('start'), L('Start', 'Пуск'), `aria-expanded="${!menu.classList.contains('off')}"`) },
   nav: { fixed: 1, cls: 'nav', html: () => [['inside', 'Features', 'Что умеет'], ['panel', 'Taskbar', 'Панель'], ['fit', 'Is it for you?', 'Подойдёт ли'], ['facts', 'Before you install', 'Прежде чем ставить'], ['install', 'How to install', 'Как поставить']].map(n => `<a href="#${n[0]}" draggable="false">${L(n[1], n[2])}</a>`).join('') + `<a class="get" href="https://github.com/NKF-XXX/StartMenu/releases/latest/download/StartMenu-Setup.exe" draggable="false">${L('Download', 'Скачать')}</a>` },
-  apps: { fixed: 1, cls: 'apps', html: () => ['browser', 'files'].map(k => act('app', icon(k), nm(k), `data-k="${k}"`)).join('') },
+  apps: { fixed: 1, cls: 'apps', html: () => ['browser', 'files', 'notes', 'music', 'design'].map(k => act('app', icon(k), nm(k), `data-k="${k}"`)).join('') },
   fb: { fixed: 1, cls: 'fb', html: () => `<button type="button" data-feedback>${ic('say')}${L('Feedback', 'Отзыв')}</button>` },
   get: { fixed: 1, cls: 'getm', html: () => `<a href="https://github.com/NKF-XXX/StartMenu/releases/latest/download/StartMenu-Setup.exe" draggable="false">${L('Download', 'Скачать')}</a>` },
   more: { fixed: 1, cls: 'more', html: () => act('more', ic('rows'), L('Sections', 'Разделы')) },
@@ -289,11 +296,11 @@ const isles = {
   player: { i: 'tune', n: ['Player', 'Плеер'], d: ['Whatever is playing in Windows. Here, three tunes made by the browser.', 'Что сейчас играет в Windows. Здесь — три мелодии, которые сочиняет браузер.'], cls: 'player',
     html: () => { const t = Music.tracks[Music.i]; return act('track', `${cover(Music.i)}<span class="ttl"><b>${t.title}</b><small>${t.by}</small></span>`, '', `aria-label="${esc(t.title)}"`) + `<button type="button" class="play" data-act="play" aria-label="${Music.on ? L('Pause', 'Пауза') : L('Play', 'Играть')}">${ic(Music.on ? 'pause' : 'play')}</button>` + act('next', ic('next'), L('Next', 'Дальше'), 'class="skipb"') + '<span class="line"><i></i></span>'; } },
   clock: { i: 'clock', n: ['Clock and date', 'Часы и дата'], d: ['Your real time. A click opens the calendar.', 'Настоящее время. Щелчок открывает календарь.'],
-    html: () => act('cal', `<span class="num"><b>${hm()}</b><small>${new Date().toLocaleDateString(loc(), { day: 'numeric', month: 'short' })}</small></span>`) },
+    html: () => act('cal', `<span class="num"><b>${hm()}</b><small>${new Date().toLocaleDateString(loc(), { day: 'numeric', month: 'short' })}${Demo.wx && innerWidth > 760 ? `<span class="cwx">${Demo.wx()}17°</span>` : ''}</small></span>`) },
   cities: { i: 'globe', n: ['Cities', 'Города'], d: ['Time in other cities. A click shows the next pair.', 'Время в других городах. Щелчок показывает следующую пару.'],
     html: () => act('zone', [0, 1].map(k => { const z = zones[(S.zone + k) % 4]; return `<span class="num"><b>${hm(z[0])}</b><small>${L(z[1], z[2])}</small></span>`; }).join('')) },
-  timer: { i: 'timer', n: ['Timer', 'Таймер'], d: ['It counts for real. A click pauses, the wheel adds minutes.', 'Считает по-настоящему. Щелчок ставит паузу, колесо добавляет минуты.'],
-    html: () => { const t = S.timer; return act('timer', ic('timer') + (t ? `<b class="num">${t.done ? L('Done', 'Готово') : mmss(t.left)}</b>` : ''), t ? '' : L('Start a timer', 'Запустить таймер')) + (t ? `<span class="line"><i style="transform:scaleX(${t.left / t.all})"></i></span>` : ''); } },
+  timer: { i: 'timer', n: ['Timer', 'Таймер'], d: ['It counts for real. A click opens it, the wheel adds minutes.', 'Считает по-настоящему. Щелчок открывает окошко, колесо добавляет минуты.'],
+    html: () => { const t = S.timer; return act('timer', ic('timer') + (t ? `<b class="num">${t.done ? L('Done', 'Готово') : mmss(t.left)}</b>${t.done ? '<i class="up"></i>' : ''}` : ''), t ? '' : L('Start a timer', 'Запустить таймер')) + (t ? `<span class="line"><i style="transform:scaleX(${t.left / t.all})"></i></span>` : ''); } },
   sound: { i: 'vol', n: ['Sound', 'Звук'], d: ['Volume of the music here. Try the wheel over it.', 'Громкость музыки на странице. Покрутите над ним колесо.'],
     html: () => act('vol', ic(Music.mute || !Music.vol ? 'mute' : 'vol') + `<span class="num">${Music.mute ? 0 : Math.round(Music.vol * 100)}</span>`, '', `aria-label="${L('Volume', 'Громкость')}"`) },
   notes: { i: 'note', n: ['Notes', 'Заметки'], d: ['A short to-do list, always at hand.', 'Короткий список дел под рукой.'],
@@ -303,7 +310,7 @@ const isles = {
   monitor: { i: 'chip', n: ['Monitor', 'Монитор'], d: ['Processor, memory, graphics, disk. The numbers here are examples.', 'Процессор, память, видеокарта, диск. Здесь числа для примера.'],
     html: () => `<span class="mtr num" title="${example()}">${[['CPU', 'ЦП', S.cpu], ['RAM', 'ОЗУ', S.ram]].map(m => `<span>${L(m[0], m[1])}</span><u><i style="transform:scaleX(${m[2]})"></i></u><span>${Math.round(m[2] * 100)}%</span>`).join('')}</span>` },
   net: { i: 'net', n: ['Internet speed', 'Скорость интернета'], d: ['Down and up, right now. Examples here.', 'Приём и отдача прямо сейчас. Здесь для примера.'],
-    html: () => `<span class="num" style="font-size:.75rem" title="${example()}">↓ ${S.down.toFixed(1)} ${L('Mbps', 'Мбит/с')}<br>↑ ${S.up.toFixed(1)} ${L('Mbps', 'Мбит/с')}</span>` },
+    html: () => act('net', `<span class="num" style="font-size:.75rem;text-align:left;min-width:5.25rem">↓ ${S.down.toFixed(1)} ${L('Mbps', 'Мбит/с')}<br>↑ ${S.up.toFixed(1)} ${L('Mbps', 'Мбит/с')}</span>`, example()) },
   battery: { i: 'batt', n: ['Battery', 'Батарея'], d: ['Charge of your laptop, if the browser reports it.', 'Заряд ноутбука, если браузер его сообщает.'],
     html: () => `<span style="display:flex;gap:7px;align-items:center" class="num" title="${S.batt === null ? example() : ''}">${ic('batt')}${S.batt === null ? 80 : S.batt} %</span>` },
   ai: { i: 'gauge', n: ['AI limits', 'Лимиты ИИ'], d: ['How much of your Claude or ChatGPT plan is used. Examples here.', 'Сколько израсходовано из подписки Claude или ChatGPT. Здесь для примера.'],
@@ -311,10 +318,14 @@ const isles = {
   own: { i: 'bolt', n: ['Your own island', 'Свой островок'], d: ['Does what you write. This one counts clicks.', 'Делает то, что вы напишете. Этот считает нажатия.'],
     html: () => act('own', ic('bolt') + `<b class="num">${S.own}</b>`, L('Click me', 'Нажмите')) }
 };
-const first = { l: ['player', 'get'], c: ['start', 'apps', 'nav', 'more'], r: ['fb', 'sound', 'lang', 'theme', 'clock'].filter(k => k !== 'sound' || innerWidth > 760) };
+const roomy = innerWidth > 1160, first = { l: ['player', ...(roomy ? ['net'] : []), 'get'], c: ['start', 'apps', 'nav', 'more'], r: [...(roomy ? ['ai'] : []), 'fb', 'sound', 'lang', 'theme', 'clock'].filter(k => k !== 'sound' || innerWidth > 760) };
 const bar = $('#bar'), zoneEl = z => $(`[data-zone=${z}]`, bar), isle = id => $(`.isle[data-id=${id}]`, bar);
 function make(id, fresh) { const d = document.createElement('div'); d.className = 'isle ' + (isles[id].cls || '') + (fresh ? ' new' : ''); d.dataset.id = id; d.innerHTML = isles[id].html(); return d; }
+/* a repaint between press and release would swallow the click: it waits */
+let pressed = false; const late = new Set();
+bar.addEventListener('pointerdown', () => pressed = true); ['pointerup', 'pointercancel'].forEach(n => addEventListener(n, () => setTimeout(() => { pressed = false; const l = [...late]; late.clear(); if (l.length) paint(...l); })));
 function paint(...ids) {
+  if (pressed) return ids.forEach(i => late.add(i));
   ids.forEach(id => {
     const el = isle(id); if (!el) return;
     const a = document.activeElement, i = el.contains(a) ? $$('button,a', el).indexOf(a) : -1, open = popFor && el.contains(popFor) ? $$('button', el).indexOf(popFor) : -1;
@@ -365,26 +376,15 @@ function fit() { const over = () => bar.scrollWidth > bar.clientWidth + 1; bar.c
 new ResizeObserver(fit).observe(D);
 
 /* popups of the islands */
-function volPop(p) {
-  p.innerHTML = `<h4>${L('Volume of the music here', 'Громкость музыки на странице')}</h4><input type="range" min="0" max="100" value="${Music.vol * 100}" aria-label="${L('Volume', 'Громкость')}"><button class="row">${ic(Music.mute ? 'vol' : 'mute')}${Music.mute ? L('Unmute', 'Включить звук') : L('Mute', 'Выключить звук')}</button>`;
-  $('input', p).oninput = e => Music.setVol(e.target.value / 100); $('.row', p).onclick = () => { Music.setMute(!Music.mute); volPop(p); };
-}
 function trackPop(p) {
   const t = Music.tracks[Music.i];
-  p.innerHTML = `<div class="big">${cover(Music.i)}<div><b>${t.title}</b><br>${t.by}</div></div><input type="range" id="seek" min="0" max="1000" aria-label="${L('Position', 'Место в мелодии')}"><div class="tm num"><span id="tp"></span><span>${mmss(Music.length())}</span></div><div class="ctl"><button data-m="-1" aria-label="${L('Previous', 'Назад')}">${ic('prev')}</button><button data-m="0" aria-label="${L('Play or pause', 'Играть или пауза')}">${ic(Music.on ? 'pause' : 'play')}</button><button data-m="1" aria-label="${L('Next', 'Дальше')}">${ic('next')}</button></div>`;
+  p.innerHTML = `<div class="big">${cover(Music.i)}<div><b>${t.title}</b><br>${t.by}</div></div><input type="range" class="sl" id="seek" min="0" max="1000" aria-label="${L('Position', 'Место в мелодии')}"><div class="tm num"><span id="tp"></span><span>${mmss(Music.length())}</span></div><div class="ctl"><button data-m="-1" aria-label="${L('Previous', 'Назад')}">${ic('prev')}</button><button data-m="0" aria-label="${L('Play or pause', 'Играть или пауза')}">${ic(Music.on ? 'pause' : 'play')}</button><button data-m="1" aria-label="${L('Next', 'Дальше')}">${ic('next')}</button></div>`;
   $('#seek', p).oninput = e => Music.seek(e.target.value / 1000);
   $$('.ctl button', p).forEach(b => b.onclick = () => +b.dataset.m ? Music.go(+b.dataset.m) : Music.toggle()); progress();
 }
-function calPop(p) {
-  const d = new Date(), y = d.getFullYear(), m = d.getMonth(), n = new Date(y, m + 1, 0).getDate(), sh = (new Date(y, m, 1).getDay() + 6) % 7;
-  p.innerHTML = `<h4>${d.toLocaleDateString(loc(), { month: 'long', year: 'numeric' })}</h4><div class="cal num">${(ru() ? 'пн вт ср чт пт сб вс' : 'Mo Tu We Th Fr Sa Su').split(' ').map(s => `<b>${s}</b>`).join('')}${'<i></i>'.repeat(sh)}${Array.from({ length: n }, (_, i) => `<span class="${i + 1 === d.getDate() ? 'now' : ''}">${i + 1}</span>`).join('')}</div>`;
-}
-function timerPop(p) {
-  p.innerHTML = `<h4>${L('Start a timer', 'Запустить таймер')}</h4>` + [1, 5, 25].map(m => `<button class="row" data-m="${m}">${m} ${L('min', 'мин')}</button>`).join('');
-  $$('.row', p).forEach(b => b.onclick = () => { S.timer = { left: b.dataset.m * 60, all: b.dataset.m * 60, run: true, at: performance.now() }; closePop(); paint('timer'); });
-}
+pops.notes = notesPop;
 function notesPop(p) {
-  p.innerHTML = `<h4>${L('To-do', 'Дела')}</h4>` + S.notes.map((n, i) => `<label class="todo"><input type="checkbox" data-i="${i}" ${n[0] ? 'checked' : ''}>${esc(L(n[1], n[2]))}</label>`).join('') + `<input type="text" maxlength="60" placeholder="${L('New task, Enter', 'Новое дело, Enter')}" aria-label="${L('New task', 'Новое дело')}">`;
+  p.innerHTML = (p === pop ? `<h4>${L('To-do', 'Дела')}</h4>` : '') + S.notes.map((n, i) => `<label class="todo"><input type="checkbox" data-i="${i}" ${n[0] ? 'checked' : ''}>${esc(L(n[1], n[2]))}</label>`).join('') + `<input type="text" maxlength="60" placeholder="${L('New task, Enter', 'Новое дело, Enter')}" aria-label="${L('New task', 'Новое дело')}">`;
   $$('[data-i]', p).forEach(c => c.onchange = () => { S.notes[c.dataset.i][0] = c.checked; paint('notes'); });
   $('[type=text]', p).onkeydown = e => { const v = e.target.value.trim(); if (e.key === 'Enter' && v) { S.notes.push([0, v, v]); paint('notes'); notesPop(p); $('[type=text]', p).focus(); } };
 }
@@ -392,19 +392,13 @@ function morePop(p) {
   p.innerHTML = $$('.nav a[href^="#"]', bar).map(a => `<a class="row" href="${a.hash}">${a.textContent}</a>`).join('') + `<button class="row" data-feedback>${L('Feedback', 'Отзыв')}</button><button class="row" data-th>${L('Light or dark', 'Светлая или тёмная тема')}</button>`;
   $$('.row', p).forEach(r => r.addEventListener('click', () => { if ('th' in r.dataset) setTheme(); setTimeout(closePop, 0); }));
 }
-/* widgets beside the menu on very wide screens */
-function drawWings() {
-  const box = (w, draws) => { w.innerHTML = `<p>${L('Widgets beside the menu', 'Виджеты рядом с меню')}</p>`; draws.forEach(f => { const d = document.createElement('div'); w.append(d); f(d); }); };
-  box($('#wingl'), [notesPop, volPop]);
-  box($('#wingr'), [calPop, p => { p.innerHTML = `<h4>${L('Time in other cities', 'Время в других городах')}</h4>` + zones.map(z => `<div class="town"><span>${L(z[1], z[2])}</span><b>${hm(z[0])}</b></div>`).join(''); }]);
-}
 function shelfPop(p) { p.innerHTML = `<h4>${L('Shelf', 'Полка')}</h4>` + (S.shelf.map(f => `<div class="row">${ic('note')}${esc(f)}</div>`).join('') || `<p>${L('Drop a file on the island.', 'Бросьте файл на островок.')}</p>`); }
 bar.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const t = S.timer;
-  ({ start: () => startKey(b), app: () => { const s = L(`In the program this opens “${nm(b.dataset.k)}”.`, `В программе здесь откроется «${nm(b.dataset.k)}».`); tell(s); openPop(b, p => p.innerHTML = `<p>${s}</p>`); }, lang: () => setLang(ru() ? 'en' : 'ru'), theme: setTheme, play: () => Music.toggle(), next: () => Music.go(1), track: () => openPop(b, trackPop), cal: () => openPop(b, calPop), vol: () => openPop(b, volPop), notes: () => openPop(b, notesPop), more: () => openPop(b, morePop), shelf: () => openPop(b, shelfPop),
+  ({ start: () => startKey(b), app: () => { const s = L(`In the program this opens “${nm(b.dataset.k)}”.`, `В программе здесь откроется «${nm(b.dataset.k)}».`); tell(s); openPop(b, p => p.innerHTML = `<p>${s}</p>`); }, lang: () => setLang(ru() ? 'en' : 'ru'), theme: () => spread(setTheme), play: () => Music.toggle(), next: () => Music.go(1), track: () => openPop(b, trackPop), cal: () => openPop(b, pops.cal), net: () => openPop(b, pops.net), vol: () => openPop(b, pops.vol), notes: () => openPop(b, notesPop), more: () => openPop(b, morePop), shelf: () => openPop(b, shelfPop),
     zone: () => { S.zone = (S.zone + 2) % 4; paint('cities'); }, own: () => { S.own++; paint('own'); },
-    timer: () => { if (!t) openPop(b, timerPop); else if (t.done) { S.timer = null; paint('timer'); } else { t.run = !t.run; t.at = performance.now(); } } })[b.dataset.act]();
+    timer: () => { if (t && t.done) { S.timer = null; paint('timer'); } else openPop(b, pops.timer); } })[b.dataset.act]();
 });
 bar.addEventListener('wheel', e => {
   const el = e.target.closest('.isle'), id = el && el.dataset.id, d = e.deltaY < 0 ? 1 : -1;
@@ -418,9 +412,9 @@ bar.addEventListener('drop', e => { const el = e.target.closest('.isle[data-id=s
 
 function progress() {
   const k = Music.pos() / Music.length(), i = $('.isle.player .line i'); if (i) i.style.transform = `scaleX(${k})`;
-  const s = $('#seek'); if (s) { if (document.activeElement !== s || !s.matches(':active')) s.value = k * 1000; $('#tp').textContent = mmss(Music.pos()); }
+  const s = $('#seek'); if (s) { if (document.activeElement !== s || !s.matches(':active')) s.value = k * 1000; s.style.setProperty('--v', k * 100 + '%'); $('#tp').textContent = mmss(Music.pos()); }
 }
-Music.listen(() => { const v = $('#wingl input[type=range]'); if (v && !v.matches(':active')) v.value = Music.vol * 100; paint('player', 'sound'); if (popDraw === trackPop) trackPop(pop); progress(); });
+Music.listen(() => { paint('player', 'sound'); if (popDraw === trackPop) trackPop(pop); progress(); });
 setInterval(() => { if (Music.on) progress(); }, 250);
 setInterval(() => {
   const t = S.timer, n = performance.now();
@@ -441,15 +435,15 @@ function drawCat() {
 const about = e => { const l = e.target.closest('#cat label'); if (l) $('#catnote').textContent = isles[$('input', l).value].d[ru() ? 1 : 0]; };
 ['pointerover', 'focusin', 'change'].forEach(n => $('#cat').addEventListener(n, about));
 $('#cat').onchange = e => put(e.target.value, e.target.checked);
-$('#resetbar').onclick = () => { layBar(first); D.dataset.look = 'islands'; drawLooks(); drawCat(); };
-const looks = [['islands', 'Islands', 'Островки'], ['strip', 'Strip', 'Полоса'], ['plate', 'One plate', 'Одна плашка']];
+$('#resetbar').onclick = () => { layBar(first); D.dataset.look = 'strip'; drawLooks(); drawCat(); };
+const looks = [['strip', 'Solid', 'Сплошная'], ['islands', 'Islands', 'Островки'], ['plate', 'One plate', 'Одна плашка']];
 const drawLooks = () => ['#looks0', '#looks'].forEach(q => segs($(q), looks, () => D.dataset.look, v => { D.dataset.look = v; fit(); drawLooks(); }));
 
 /* current section in the bar */
 function mark() {
   D.classList.toggle('scrolled', $('#film').getBoundingClientRect().bottom < innerHeight - 1);
   const id = ['install', 'facts', 'fit', 'panel', 'inside'].find(s => $('#' + s).getBoundingClientRect().top < innerHeight * .4);
-  $$('.nav a', bar).forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+  D.classList.toggle('atpanel', id === 'panel'); fit(); $$('.nav a', bar).forEach(a => a.hash === '#' + id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
 }
 addEventListener('scroll', mark, { passive: true });
 
@@ -479,7 +473,7 @@ function setLang(l, silent) {
   $$('[data-ru]').forEach(e => e.innerHTML = l === 'ru' ? e.dataset.ru : e._en);
   document.title = L('StartMenu: a tile Start menu and taskbar for Windows 11', 'StartMenu: меню «Пуск» с плитками и панель для Windows 11');
   $('.tune').setAttribute('aria-label', L('Look', 'Вид')); $('#skins').setAttribute('aria-label', L('Style', 'Стиль'));
-  closePop(); segs($('#skins'), skins, () => D.dataset.skin, setSkin); skinNote(); blurSay(); drawWings(); drawLooks();
+  closePop(); segs($('#skins'), skins, () => D.dataset.skin, setSkin); skinNote(); blurSay(); drawLooks();
   drawMenu(); drawMine(); layBar(silent ? first : now()); drawCat(); drawTries(); drawPics();
   $('#catnote').textContent = L('Point at an island to read what it does.', 'Наведите на островок, и здесь появится, что он делает.');
   $('#ownrun').innerHTML = ic('bolt') + '<b>Work</b>'; $('#ownsay').textContent = L('This is what the file on the left gives. Press it.', 'Вот что даёт этот файл. Нажмите.');
@@ -509,6 +503,6 @@ let ownT = [];
 $('#ownrun').onclick = () => { ownT.forEach(clearTimeout); ownT = [[L('Opens Blender', 'Открывает Blender'), 0], [L('Waits for its window', 'Ждёт его окно'), 900], [L('Opens the page', 'Открывает страницу'), 2100]].map(v => setTimeout(() => $('#ownsay').textContent = v[0], v[1])); };
 setOp(skins.find(s => s[0] === D.dataset.skin)[3]); setLang(D.lang, true);
 $('#reopen').onclick = () => { menu.classList.remove('off'); $$('[data-act=start]').forEach(b => b.setAttribute('aria-expanded', 'true')); $('#q').focus({ preventScroll: true }); };
-window.Demo = { moved, bar, menu, slot, pop, isle, closePop, ic, cover, L, base: () => [+op.value, $('#blur').checked ? 22 : 0], docked: () => !menu.classList.contains('float'), open: () => menu.classList.remove('off') };
+Object.assign(Demo, { S, esc, mmss, loc, paint, openPop, drag, icon, pops, spread, setTheme, setBar: v => { D.dataset.look = v; fit(); drawLooks(); }, put, saveTiles, setLook: v => { setSkin(v); segs($('#skins'), skins, () => D.dataset.skin, setSkin); }, moved, bar, menu, slot, pop, isle, closePop, ic, cover, L, base: () => [+op.value, $('#blur').checked ? 22 : 0], docked: () => !menu.classList.contains('float'), open: () => menu.classList.remove('off') });
 
 })();
