@@ -50,6 +50,8 @@ using Req = WeatherWidget::Req;
 using Res = WeatherWidget::Res;
 using Weather = WeatherWidget::Weather;
 using Day = WeatherWidget::Day;
+using Hour = WeatherWidget::Hour;
+using FullDay = WeatherWidget::FullDay;
 
 namespace
 {
@@ -69,6 +71,7 @@ constexpr int kInputH = 28;
 constexpr int kErrH = 16;
 constexpr int kFullWidth = WidgetBase::DefaultWidth;
 constexpr int kMaxHours = 24;
+constexpr int kWeek = 7;            // дней в подробной погоде
 constexpr qint64 kRefreshSec = 30 * 60;
 constexpr qint64 kRetryOk = 60;      // не чаще раза в минуту, пока данные устарели
 constexpr qint64 kRetryErr = 300;    // после ошибки — через 5 минут
@@ -160,6 +163,109 @@ int dayCode(const QString& date, int worst, int pop, const QJsonArray& time, con
     return best;
 }
 
+double realOr(const QJsonValue& v, double lo, double hi)
+{
+    double d = 0;
+    return num(v, d) && d >= lo && d <= hi ? d : -1;
+}
+
+// «2026-12-29T08:05» → минуты от полуночи; за полярным кругом восхода может не быть
+int minutesOf(const QJsonValue& v, const QString& date)
+{
+    const QString s = v.toString();
+    const QTime t = QTime::fromString(s.mid(11, 5), QStringLiteral("HH:mm"));
+    return s.startsWith(date) && t.isValid() ? t.hour() * 60 + t.minute() : -1;
+}
+
+// Неделя со всеми часами — для подробной погоды
+void parseWeek(const QJsonObject& daily, const QJsonObject& hourly, Weather& w)
+{
+    const auto col = [](const QJsonObject& o, const char* name) { return o.value(QLatin1String(name)).toArray(); };
+    const QJsonArray dt = col(daily, "time"), dc = col(daily, "weather_code"), dx = col(daily, "temperature_2m_max"), dn = col(daily, "temperature_2m_min"),
+                     dp = col(daily, "precipitation_probability_max"), dm = col(daily, "precipitation_sum"), du = col(daily, "uv_index_max"),
+                     dr = col(daily, "sunrise"), ds = col(daily, "sunset");
+    const QJsonArray ht = col(hourly, "time"), hv = col(hourly, "temperature_2m"), hf = col(hourly, "apparent_temperature"), hc = col(hourly, "weather_code"),
+                     hp = col(hourly, "precipitation_probability"), hm = col(hourly, "precipitation"), hw = col(hourly, "wind_speed_10m"),
+                     hd = col(hourly, "wind_direction_10m"), hh = col(hourly, "relative_humidity_2m"), hu = col(hourly, "uv_index");
+    for (int i = 0; i < dt.size() && w.week.size() < kWeek; ++i) {
+        FullDay f;
+        f.d.date = dt.at(i).toString();
+        if (!QDate::fromString(f.d.date, Qt::ISODate).isValid() || !num(dx.at(i), f.d.mx) || !num(dn.at(i), f.d.mn))
+            continue;
+        f.d.pop = wholeOr(dp.at(i), 0, 100);
+        f.d.code = dayCode(f.d.date, wholeOr(dc.at(i), 0, 99), f.d.pop, ht, hc, hp);
+        f.rise = minutesOf(dr.at(i), f.d.date);
+        f.set = minutesOf(ds.at(i), f.d.date);
+        f.uv = realOr(du.at(i), 0, 30);
+        f.mm = realOr(dm.at(i), 0, 2000);
+        for (int k = 0; k < ht.size() && f.hours.size() < 24; ++k) {
+            const QString t = ht.at(k).toString();
+            Hour h;
+            if (!t.startsWith(f.d.date) || !num(hv.at(k), h.t))
+                continue;
+            h.hour = std::clamp(t.mid(11, 2).toInt(), 0, 23);
+            if (!num(hf.at(k), h.feels))
+                h.feels = h.t;
+            h.pop = wholeOr(hp.at(k), 0, 100);
+            h.code = likelyCode(wholeOr(hc.at(k), 0, 99), h.pop);
+            h.mm = realOr(hm.at(k), 0, 500);
+            h.wind = realOr(hw.at(k), 0, 500);
+            h.dir = wholeOr(hd.at(k), 0, 360);
+            h.hum = wholeOr(hh.at(k), 0, 100);
+            h.uv = realOr(hu.at(k), 0, 30);
+            f.hours.append(h);
+        }
+        w.week.append(f);
+    }
+}
+
+// Час хранится строкой чисел в одном порядке: файл не раздувается от повторов имён
+QJsonArray weekJson(const Weather& w)
+{
+    QJsonArray out;
+    const auto r1 = [](double v) { return std::round(v * 10) / 10; };
+    for (const FullDay& f : w.week) {
+        QStringList rows;
+        for (const Hour& h : f.hours)
+            rows << QStringLiteral("%1 %2 %3 %4 %5 %6 %7 %8 %9 %10").arg(h.hour).arg(r1(h.t)).arg(r1(h.feels)).arg(h.code).arg(h.pop).arg(r1(h.mm)).arg(r1(h.wind)).arg(h.dir).arg(h.hum).arg(r1(h.uv));
+        out.append(QJsonObject{{QLatin1String("date"), f.d.date}, {QLatin1String("code"), f.d.code}, {QLatin1String("mx"), f.d.mx}, {QLatin1String("mn"), f.d.mn},
+                               {QLatin1String("pop"), f.d.pop}, {QLatin1String("rise"), f.rise}, {QLatin1String("set"), f.set}, {QLatin1String("uv"), f.uv},
+                               {QLatin1String("mm"), f.mm}, {QLatin1String("hours"), rows.join(QLatin1Char(';'))}});
+    }
+    return out;
+}
+
+void weekFrom(const QJsonArray& a, Weather& w)
+{
+    for (const QJsonValue& v : a) {
+        if (w.week.size() >= kWeek)
+            break;
+        const QJsonObject o = v.toObject();
+        FullDay f;
+        f.d.date = o.value(QLatin1String("date")).toString();
+        if (!QDate::fromString(f.d.date, Qt::ISODate).isValid() || !num(o.value(QLatin1String("mx")), f.d.mx) || !num(o.value(QLatin1String("mn")), f.d.mn))
+            continue;
+        f.d.code = wholeOr(o.value(QLatin1String("code")), 0, 99);
+        f.d.pop = wholeOr(o.value(QLatin1String("pop")), 0, 100);
+        f.rise = wholeOr(o.value(QLatin1String("rise")), 0, 1439);
+        f.set = wholeOr(o.value(QLatin1String("set")), 0, 1439);
+        f.uv = realOr(o.value(QLatin1String("uv")), 0, 30);
+        f.mm = realOr(o.value(QLatin1String("mm")), 0, 2000);
+        for (const QString& row : o.value(QLatin1String("hours")).toString().split(QLatin1Char(';'), Qt::SkipEmptyParts)) {
+            const QStringList c = row.split(QLatin1Char(' '));
+            double x[10];
+            bool ok = c.size() == 10 && f.hours.size() < 24;
+            for (int i = 0; ok && i < 10; ++i) {
+                x[i] = c.at(i).toDouble(&ok);
+                ok = ok && std::isfinite(x[i]) && std::abs(x[i]) < 10000;
+            }
+            if (ok && x[0] >= 0 && x[0] <= 23)
+                f.hours.append(Hour{int(x[0]), x[1], x[2], int(x[3]), int(x[4]), x[5], x[6], int(x[7]), int(x[8]), x[9]});
+        }
+        w.week.append(f);
+    }
+}
+
 // Ответ прогноза: любое необязательное поле может отсутствовать — такое пропускаем
 bool parseForecast(const QByteArray& body, Weather& w)
 {
@@ -204,6 +310,7 @@ bool parseForecast(const QByteArray& body, Weather& w)
     const QJsonArray hv = hourly.value(QLatin1String("temperature_2m")).toArray();
     const QJsonArray hp = hourly.value(QLatin1String("precipitation_probability")).toArray();
     const QJsonArray hc = hourly.value(QLatin1String("weather_code")).toArray();
+    parseWeek(daily, hourly, w);
     for (Day& day : w.days)
         day.code = dayCode(day.date, day.code, day.pop, ht, hc, hp);
     const QString curHour = cur.value(QLatin1String("time")).toString().left(13);   // yyyy-MM-ddTHH
@@ -253,7 +360,8 @@ QJsonObject cacheJson(const Weather& w, qint64 at)
     return QJsonObject{{QLatin1String("hourPop"), pops}, {QLatin1String("hourCode"), codes},
                        {QLatin1String("savedAt"), double(at)}, {QLatin1String("temp"), w.temp}, {QLatin1String("feels"), w.feels},
                        {QLatin1String("wind"), w.wind}, {QLatin1String("hum"), w.hum}, {QLatin1String("code"), w.code},
-                       {QLatin1String("hourStart"), w.hourStart}, {QLatin1String("day"), w.day}, {QLatin1String("days"), days}, {QLatin1String("hours"), hours}};
+                       {QLatin1String("hourStart"), w.hourStart}, {QLatin1String("day"), w.day}, {QLatin1String("days"), days}, {QLatin1String("hours"), hours},
+                       {QLatin1String("week"), weekJson(w)}};
 }
 
 bool cacheFrom(const QJsonObject& cache, Weather& w)
@@ -292,6 +400,7 @@ bool cacheFrom(const QJsonObject& cache, Weather& w)
         w.hourCode.append(wholeOr(codes.at(i), 0, 99));
     }
     w.day = cache.value(QLatin1String("day")).toBool(true);
+    weekFrom(cache.value(QLatin1String("week")).toArray(), w);
     return true;
 }
 
@@ -393,9 +502,9 @@ Res fetchWeather(HttpCancel& ctl, Req q)
     }
     const QString path = QStringLiteral("/v1/forecast?latitude=%1&longitude=%2"
                                         "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,relative_humidity_2m,is_day"
-                                        "&hourly=temperature_2m,weather_code,precipitation_probability"
-                                        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-                                        "&timezone=auto&forecast_days=5")
+                                        "&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,uv_index"
+                                        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,uv_index_max,sunrise,sunset"
+                                        "&timezone=auto&forecast_days=7")
                              .arg(res.lat, 0, 'f', 4)
                              .arg(res.lon, 0, 'f', 4);
     res.err = httpsGet(ctl, kApiHost, path, res.body);
@@ -700,9 +809,29 @@ QStringList WeatherWidget::selfTest()
     QJsonObject old = cacheJson(w, 1);
     old.remove(QLatin1String("hourPop"));
     old.remove(QLatin1String("hourCode"));
+    old.remove(QLatin1String("week"));
     old.insert(QLatin1String("days"), QJsonArray{QJsonObject{{QLatin1String("date"), QStringLiteral("2026-01-10")}, {QLatin1String("mx"), 1}, {QLatin1String("mn"), 0}}});
     Weather o;
     check(cacheFrom(old, o) && o.hours.size() == 5 && o.hourPop.isEmpty() && o.days.size() == 1 && o.days.at(0).pop == -1 && rainLine(o, 0).isEmpty(), "старый кэш читается");
+    {
+        const QByteArray full = R"({"current":{"time":"2026-01-10T00:10","temperature_2m":5},
+            "daily":{"time":["2026-01-10","2026-01-11"],"temperature_2m_max":[6,7],"temperature_2m_min":[1,2],"weather_code":[3,3],"precipitation_sum":[1.2,null],"uv_index_max":[3.4,1],
+                     "sunrise":["2026-01-10T08:05",""],"sunset":["2026-01-10T15:58",""]},
+            "hourly":{"time":["2026-01-10T00:00","2026-01-10T01:00","2026-01-11T00:00"],"temperature_2m":[-5.4,null,3],"apparent_temperature":[-9,1,null],"weather_code":[61,3,3],
+                      "precipitation_probability":[80,0,0],"precipitation":[0.6,0,0],"wind_speed_10m":[15.5,1,1],"wind_direction_10m":[240,1,null],"relative_humidity_2m":[73,1,1],"uv_index":[0.2,0,0]}})";
+        Weather a, b;
+        const auto good = [](const Weather& x) {
+            if (x.week.size() != 2 || x.week.at(0).hours.size() != 1 || x.week.at(1).hours.size() != 1)
+                return false;
+            const FullDay& f = x.week.at(0);
+            const Hour &h = f.hours.at(0), &n = x.week.at(1).hours.at(0);
+            return f.rise == 485 && f.set == 958 && f.mm == 1.2 && f.uv == 3.4 && x.week.at(1).rise == -1 && x.week.at(1).mm == -1 && h.hour == 0 && h.t == -5.4 && h.feels == -9
+                   && h.code == 61 && h.pop == 80 && h.mm == 0.6 && h.wind == 15.5 && h.dir == 240 && h.hum == 73 && h.uv == 0.2 && n.t == 3 && n.feels == 3 && n.dir == -1;
+        };
+        check(parseForecast(full, a) && good(a), "неделя по часам");
+        check(cacheFrom(cacheJson(a, 1), b) && good(b), "кэш хранит неделю");
+        check(o.week.isEmpty(), "в старом кэше недели нет");
+    }
     return fails;
 }
 

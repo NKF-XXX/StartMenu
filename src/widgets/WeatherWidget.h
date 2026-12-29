@@ -47,6 +47,28 @@ public:
         double mn = 0;
         int pop = -1;        // наибольшая за день вероятность осадков, %; -1 — нет данных
     };
+    struct Hour              // один час подробной погоды; -1 — нет данных
+    {
+        int hour = 0;        // час суток
+        double t = 0;
+        double feels = 0;
+        int code = -1;
+        int pop = -1;        // вероятность осадков, %
+        double mm = -1;      // осадки за час, мм
+        double wind = -1;    // км/ч
+        int dir = -1;        // откуда дует, градусы
+        int hum = -1;        // %
+        double uv = -1;
+    };
+    struct FullDay
+    {
+        Day d;
+        int rise = -1;       // восход и закат, минуты от полуночи
+        int set = -1;
+        double uv = -1;      // наибольший за день
+        double mm = -1;      // осадки за день, мм
+        QList<Hour> hours;
+    };
     struct Weather
     {
         double temp = 0;
@@ -60,6 +82,7 @@ public:
         QList<int> hourPop;  // вероятность осадков по тем же часам, %; пусто — нет данных (старый кэш)
         QList<int> hourCode; // и коды погоды
         int hourStart = 0;   // час суток первого значения
+        QList<FullDay> week; // до 7 дней со всеми часами; пусто — старый кэш
     };
     struct Cached
     {
