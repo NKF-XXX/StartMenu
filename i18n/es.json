@@ -3143,5 +3143,19 @@
 "3141": "%1 mm",
 "3142": "%1 por la noche",
 "3143": "Sin precipitaciones",
-"3144": "Precipitaciones"
+"3144": "Precipitaciones",
+"3145": "La letra va atrasada: 0,5 s antes",
+"3146": "La letra va adelantada: 0,5 s después",
+"3147": "No es esta canción",
+"3148": "Carpeta con tus letras (.lrc)",
+"3149": "Letra",
+"3150": "Letra encima de la música",
+"3151": "Las líneas de la canción al ritmo de la música, encima del reproductor o la cápsula. El título, el artista y la duración se envían a lrclib.net, que devuelve la letra. Si no hay letra, el panel no aparece.",
+"3152": "letra canción palabras karaoke música reproductor líneas lyrics internet",
+"3153": "Cómo se ilumina la letra",
+"3154": "La luz avanza palabra por palabra con la voz, o se ilumina toda la línea a la vez.",
+"3155": "letra canción palabras línea resaltado karaoke",
+"3156": "Palabra por palabra",
+"3157": "Toda la línea",
+"3158": "Letra encima de la barra de tareas"
 }

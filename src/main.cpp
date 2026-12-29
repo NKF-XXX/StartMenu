@@ -105,6 +105,8 @@
 #include "FlyoutCalendar.h"
 #include "FlyoutDay.h"
 #include "FlyoutWeather.h"
+#include "Lyrics.h"
+#include "LyricsPane.h"
 #include "FlyoutGroup.h"
 #include "PanelEvents.h"
 #include "ClaudeHooks.h"
@@ -2101,7 +2103,7 @@ int main(int argc, char* argv[])
                         qlPaused.mine = qlPaused.fresh = true;
                         check(Media::pickSource(V{qlPaused}) == 0 && Media::pickSource(V{qlPaused, spotPaused}) == 1, "плеер: только что поставили на паузу — ещё виден, музыка важнее");
                     }
-                    for (const QString& e : CalendarFeed::selfTest() + DayStats::selfTest() + Energy::selfTest() + ProcStats::selfTest() + EnergyFlyout::selfTest() + ScreenText::selfTest() + RecentFiles::selfTest() + MonitorFlyout::selfTest(lookForSettings(Settings::get())))
+                    for (const QString& e : Lyrics::selfTest() + CalendarFeed::selfTest() + DayStats::selfTest() + Energy::selfTest() + ProcStats::selfTest() + EnergyFlyout::selfTest() + ScreenText::selfTest() + RecentFiles::selfTest() + MonitorFlyout::selfTest(lookForSettings(Settings::get())))
                         check(false, qPrintable(e));
                     for (const QString& e : WorkLogic::selfTest())
                         check(false, qPrintable(e));
@@ -3997,6 +3999,40 @@ int main(int argc, char* argv[])
         {
             QApplication app(argc, argv);
             return ScreenDim::get()->selfTest();
+        }
+        if (qstrcmp(argv[i], "--render-lyrics") == 0 && i + 1 < argc)
+        {
+            // Служебное: текст песни по кадрам, столбиком, на цветном фоне. --render-lyrics файл.png [--light] [--line]
+            QApplication app(argc, argv);
+            setupApp(app);
+            const QStringList a = app.arguments();
+            Settings& s = Settings::get();
+            Demo::enable();
+            s = Settings();
+            s.theme = a.contains(QStringLiteral("--light")) ? 1 : 0;
+            s.apply();
+            const QList<Lyrics::Line> song = Lyrics::parse(QStringLiteral("[00:06.00]Город гаснет за стеклом\n[00:10.00]И никто не спросит, где мы были до утра и сколько лет\n[00:15.00]\n[00:20.00]Это бьётся тишина"), 40000);
+            const QList<QPair<int, int>> shots{{0, 120}, {0, 1500}, {5900, 200}, {5900, 1400}, {9400, 700}, {9400, 2600}, {14500, 1500}, {21000, 1200}}; // с какого места песни и сколько прожить
+            QImage sheet(560, int(shots.size()) * 110, QImage::Format_ARGB32_Premultiplied);
+            sheet.fill(s.theme == 1 ? QColor(0xB8, 0xC8, 0xD4) : QColor(0x2E, 0x4C, 0x5E));
+            QPainter p(&sheet);
+            for (int k = 0; k < shots.size(); ++k)
+            {
+                LyricsPane pane(nullptr);
+                pane.setTextFont(QFont(QStringLiteral("Segoe UI")));
+                pane.setTrack(QStringLiteral("Midnight Static"), QStringLiteral("Paper Rivers"), true);
+                pane.setLines(song);
+                LyricsPane::Now now;
+                now.open = now.playing = true;
+                now.pos = shots[k].first;
+                now.music = QRect(400, 1000, 260, 44);
+                now.bar = QRect(0, 1000, 1920, 50);
+                now.wholeLine = a.contains(QStringLiteral("--line"));
+                const QImage img = pane.shot(now, shots[k].second, 1);
+                p.drawImage(280 - img.width() / 2, k * 110 + 100 - img.height(), img);
+            }
+            p.end();
+            return sheet.save(QString::fromLocal8Bit(argv[i + 1])) ? 0 : 1;
         }
         if (qstrcmp(argv[i], "--render-flyout") == 0 && i + 2 < argc)
         {

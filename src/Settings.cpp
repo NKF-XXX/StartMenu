@@ -624,6 +624,8 @@ void Settings::load()
         taskbarCopyIsland = o["taskbarCopyIsland"].toBool(false);
         taskbarCapsule = o["taskbarCapsule"].toBool(true);
         taskbarGraphs = o["taskbarGraphs"].toBool(true);
+        taskbarLyrics = o["taskbarLyrics"].toBool(false);
+        taskbarLyricsLight = std::clamp(o["taskbarLyricsLight"].toInt(0), 0, 1);
         taskbarCapsIsland = o["taskbarCapsIsland"].toBool(false);
         taskbarColorIsland = o["taskbarColorIsland"].toBool(true);
         taskbarShelf = o["taskbarShelf"].toBool(true);
@@ -965,6 +967,10 @@ void Settings::save() const
         o["taskbarCopyIsland"] = true;
     if (!taskbarCapsule)
         o["taskbarCapsule"] = false;
+    if (taskbarLyrics)
+        o["taskbarLyrics"] = true;
+    if (taskbarLyricsLight)
+        o["taskbarLyricsLight"] = taskbarLyricsLight;
     if (!taskbarGraphs)
         o["taskbarGraphs"] = false;
     if (taskbarCapsIsland)

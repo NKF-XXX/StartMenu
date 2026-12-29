@@ -226,6 +226,12 @@ namespace
             {QStringLiteral("taskbar.graphs"), TXT("Графики у метров"),
              TXT("Линия за последние полминуты вместо полоски: у «Монитора» и «Скорости интернета». Выключите, чтобы вернуть полоску и единицы скорости."),
              TXT("график линия история процессор видеокарта память сеть скорость монитор полоска")},
+            {QStringLiteral("taskbar.lyrics"), TXT("Текст песни над музыкой"),
+             TXT("Строки песни в такт музыке, над «Плеером» или капсулой. Название, исполнитель и длина трека уходят на сайт lrclib.net, оттуда приходит текст. Если текста нет, панелька не появляется."),
+             TXT("текст песни слова караоке музыка плеер строки lyrics интернет")},
+            {QStringLiteral("taskbar.lyricsLight"), TXT("Как светится текст песни"),
+             TXT("Свет идёт по словам вслед за голосом или горит вся строка сразу."),
+             TXT("текст песни слова строка подсветка караоке")},
             {QStringLiteral("taskbar.capsule"), TXT("Капсула"),
              TXT("Один остров для всего, что происходит: громкость, музыка, таймер, снимок экрана, наушники. Он сам меняет размер, соседи стоят на месте. Музыка появляется здесь, если на панели нет «Плеера». Нет места — событие покажет карточка сверху."),
              TXT("капсула остров событий громкость музыка таймер карточка динамический")},
@@ -1249,6 +1255,14 @@ namespace
         ctx.bindToggle(graphsRow, &Settings::taskbarGraphs);
         ctx.enableWhen(graphsRow, [](const Settings& s) { return s.taskbarEnabled; });
 
+        SettingRow* lyricsRow = items->addRow(idx["taskbar.lyrics"]);
+        ctx.bindToggle(lyricsRow, &Settings::taskbarLyrics);
+        ctx.enableWhen(lyricsRow, [](const Settings& s) { return s.taskbarEnabled; });
+        SettingRow* lyricsLightRow = items->addRow(idx["taskbar.lyricsLight"]);
+        ctx.bindCombo(lyricsLightRow, IntField{[](const Settings& s) { return s.taskbarLyricsLight; }, [](Settings& s, int v) { s.taskbarLyricsLight = v; }, nullptr},
+                      {TXT("По словам"), TXT("Вся строка")});
+        ctx.enableWhen(lyricsLightRow, [](const Settings& s) { return s.taskbarEnabled && s.taskbarLyrics; });
+
         // ---- Свои островки ----
         SettingRow* mineRow = mine->addRow(idx["taskbar.islands"]);
         ctx.bindToggle(mineRow, &Settings::taskbarIslands);
@@ -1557,6 +1571,8 @@ namespace
         s.taskbarCopyIsland = d.taskbarCopyIsland;
         s.taskbarCapsule = d.taskbarCapsule;
         s.taskbarGraphs = d.taskbarGraphs;
+        s.taskbarLyrics = d.taskbarLyrics;
+        s.taskbarLyricsLight = d.taskbarLyricsLight;
         s.taskbarCapsIsland = d.taskbarCapsIsland;
         s.taskbarColorIsland = d.taskbarColorIsland;
         s.taskbarShelf = d.taskbarShelf;

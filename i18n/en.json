@@ -3143,5 +3143,19 @@
 "3141": "%1 mm",
 "3142": "%1 at night",
 "3143": "No rain expected",
-"3144": "Precipitation"
+"3144": "Precipitation",
+"3145": "Lyrics are behind: 0.5 s earlier",
+"3146": "Lyrics are ahead: 0.5 s later",
+"3147": "This is the wrong song",
+"3148": "Folder with your own lyrics (.lrc)",
+"3149": "Lyrics",
+"3150": "Lyrics above the music",
+"3151": "Song lines in time with the music, above the Player or the capsule. The title, artist and track length are sent to lrclib.net, which returns the lyrics. If there are none, the panel does not appear.",
+"3152": "lyrics song words karaoke music player lines internet",
+"3153": "How the lyrics light up",
+"3154": "The light moves word by word after the voice, or the whole line lights up at once.",
+"3155": "lyrics song words line highlight karaoke",
+"3156": "Word by word",
+"3157": "Whole line",
+"3158": "Lyrics above the taskbar"
 }

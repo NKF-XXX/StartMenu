@@ -91,7 +91,12 @@ QList<Option> optionsOf(const QString& id, bool panel)
     if (id == QLatin1String("mixer"))
         return {flag(TXT("Показывать и молчащие программы"), &Settings::mixerShowIdle)};
     if (id == QLatin1String("player"))
-        return {flag(TXT("Цвет из обложки"), &Settings::mediaColor), flag(TXT("Волна на ползунке"), &Settings::mediaWave)};
+    {
+        QList<Option> out{flag(TXT("Цвет из обложки"), &Settings::mediaColor), flag(TXT("Волна на ползунке"), &Settings::mediaWave)};
+        if (panel)
+            out.append(flag(TXT("Текст песни над панелью"), &Settings::taskbarLyrics));
+        return out;
+    }
     if (id == QLatin1String("clipboard"))
         return {flag(TXT("История буфера обмена"), &Settings::clipboardHistory)};
     if (id == QLatin1String("clock"))

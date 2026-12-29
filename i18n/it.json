@@ -3143,5 +3143,19 @@
 "3141": "%1 mm",
 "3142": "%1 di notte",
 "3143": "Nessuna precipitazione",
-"3144": "Precipitazioni"
+"3144": "Precipitazioni",
+"3145": "Testo in ritardo: 0,5 s prima",
+"3146": "Testo in anticipo: 0,5 s dopo",
+"3147": "Non è questa canzone",
+"3148": "Cartella con i tuoi testi (.lrc)",
+"3149": "Testo della canzone",
+"3150": "Testo sopra la musica",
+"3151": "Le righe della canzone a tempo di musica, sopra il lettore o la capsula. Titolo, artista e durata vengono inviati a lrclib.net, che restituisce il testo. Se non c’è, il pannello non appare.",
+"3152": "testo canzone parole karaoke musica lettore righe lyrics internet",
+"3153": "Come si illumina il testo",
+"3154": "La luce segue la voce parola per parola, oppure si illumina subito tutta la riga.",
+"3155": "testo canzone parole riga evidenziazione karaoke",
+"3156": "Parola per parola",
+"3157": "Riga intera",
+"3158": "Testo sopra la barra delle applicazioni"
 }

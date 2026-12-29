@@ -3143,5 +3143,19 @@
 "3141": "%1 mm",
 "3142": "Nachts %1",
 "3143": "Kein Niederschlag",
-"3144": "Niederschlag"
+"3144": "Niederschlag",
+"3145": "Text hinkt nach: 0,5 s früher",
+"3146": "Text eilt voraus: 0,5 s später",
+"3147": "Das ist das falsche Lied",
+"3148": "Ordner mit eigenen Texten (.lrc)",
+"3149": "Songtext",
+"3150": "Songtext über der Musik",
+"3151": "Songzeilen im Takt der Musik, über dem „Player“ oder der Kapsel. Titel, Interpret und Länge gehen an lrclib.net, von dort kommt der Text. Gibt es keinen, erscheint nichts.",
+"3152": "songtext lied wörter karaoke musik player zeilen lyrics internet",
+"3153": "Wie der Songtext leuchtet",
+"3154": "Das Licht wandert Wort für Wort mit der Stimme, oder die ganze Zeile leuchtet sofort.",
+"3155": "songtext lied wörter zeile hervorhebung karaoke",
+"3156": "Wort für Wort",
+"3157": "Ganze Zeile",
+"3158": "Songtext über der Taskleiste"
 }

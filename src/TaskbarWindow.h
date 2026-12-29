@@ -56,6 +56,7 @@
 #include "TrayIcons.h"
 #include "Theme.h"
 
+namespace Lyrics { class Loader; }
 class PanelMenu;
 class SlotHint;
 class Flyout;
@@ -1568,6 +1569,14 @@ private:
     void hideCapsuleCard();
     bool capsuleCardHovered() const;
     void eventClick(int part);
+    // Текст песни над островком музыки — TaskbarLyrics.cpp
+    bool lyricsOn() const;
+    QRect musicRect() const;                    // «Плеер» или капсула с музыкой; пусто — музыки на панели не видно
+    void syncLyrics();
+    void addLyricsMenu(QMenu& sub);
+    QPointer<class LyricsPane> m_lyrPane;
+    Lyrics::Loader* m_lyrics = nullptr;
+    QTimer* m_lyrTimer = nullptr;
     QString timerHost() const;                  // где сейчас стоят таймеры: свой элемент, подпись или капсула
     EventInfo m_capOld;
     qreal m_capT = 1, m_capOldW = 0;

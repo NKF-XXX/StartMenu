@@ -316,6 +316,8 @@ struct Settings
     bool taskbarShelf = true;        // «Полка на панели»: остров для файлов
     bool taskbarCopyIsland = false;  // временный остров «Скопировано» (только тип, без содержимого)
     bool taskbarCapsule = true;      // остров событий меняет размер под содержимое; в нём же музыка, таймер и громкость
+    bool taskbarLyrics = false;      // текст песни над островком музыки: название и исполнитель уходят на lrclib.net
+    int taskbarLyricsLight = 0;      // 0 — свет идёт по словам, 1 — светится вся строка
     bool taskbarGraphs = true;       // «Монитор» и «Скорость интернета» на панели: линия за последние полминуты вместо полоски
     bool taskbarCapsIsland = false;  // временный остров «Caps Lock включён» на 2 с
     int taskbarTimerTear = 300;      // на сколько px увести таймер вверх, чтобы он отцепился от панели

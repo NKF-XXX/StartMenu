@@ -131,7 +131,7 @@ namespace
         return a;
     }
     const int& BarH = TaskbarSide::barH; // IslandH + BottomPad: высота окна панели (AppBar резервирует её целиком), логические px
-    constexpr int TrackFadeMs = 220;        // кроссфейд обложки и названия при смене трека
+    constexpr int TrackFadeMs = 460;        // обложка и название перелистываются при смене трека
     constexpr int PlayFadeMs = 160;         // перетекание значков ⏯
     constexpr int ActMs = 150;              // индикатор запущенной программы: переход «запущена ↔ активна»
     constexpr int SpanFxMs = 110;           // «показываемый» span плеера проходит одну ячейку за столько
@@ -2592,6 +2592,7 @@ void TaskbarWindow::reloadSettings()
         else
             picker->sync(); // ширину или состав сменили на самой панели
     }
+    syncLyrics();
 }
 
 QImage TaskbarWindow::renderToImage(int widthPx)
@@ -10118,12 +10119,32 @@ void TaskbarWindow::paintPlayer(QPainter& p, const State& s, const QRectF& r, in
         }
         p.restore();
     };
+    // Смена трека перелистывает: прошлое уходит вверх, новое поднимается снизу
+    const bool newTrack = s.trk < 1 && (s.prevTitle != s.title || s.prevArtist != s.artist); // сменилась только обложка — текст не мигает
+    const qreal turn = QEasingCurve(QEasingCurve::OutCubic).valueForProgress(TaskbarAnim::clamp01(s.trk));
+    const auto rolled = [&](const QRectF& in, qreal shift, const std::function<void()>& draw) {
+        p.save();
+        p.setClipRect(in, Qt::IntersectClip);
+        p.translate(0, shift);
+        draw();
+        p.restore();
+    };
     if (s.trk < 1)
     {
         QColor pa, pb;
         colorsOf(s.prevGlowA, s.prevGlowB, pa, pb);
-        drawCover(s.prevCover, pa, inkOn(pa), 1.0); // прошлая — снизу, целиком
-        drawCover(s.cover, ca, onAcc, s.trk);
+        if (newTrack)
+        {
+            const QRectF in = g.cover.adjusted(-1, -1, 1, 1);
+            const qreal step = in.height() + 2;
+            rolled(in, -step * turn, [&] { drawCover(s.prevCover, pa, inkOn(pa), 1.0); });
+            rolled(in, step * (1 - turn), [&] { drawCover(s.cover, ca, onAcc, 1.0); });
+        }
+        else
+        {
+            drawCover(s.prevCover, pa, inkOn(pa), 1.0); // прошлая — снизу, целиком
+            drawCover(s.cover, ca, onAcc, s.trk);
+        }
     }
     else
         drawCover(s.cover, ca, onAcc, 1.0);
@@ -10179,11 +10200,16 @@ void TaskbarWindow::paintPlayer(QPainter& p, const State& s, const QRectF& r, in
             }
             p.restore();
         };
-        // Текст: прошлый гаснет в первые 60 %, новый проявляется с 40 % — почти не накладываются, читаются оба
-        const bool newText = s.trk < 1 && (s.prevTitle != s.title || s.prevArtist != s.artist); // сменилась только обложка — текст не мигает
-        if (newText)
-            drawTexts(s.prevArtist, s.prevTitle, 1 - TaskbarAnim::clamp01(s.trk / 0.6));
-        drawTexts(s.artist, s.title, newText ? TaskbarAnim::clamp01((s.trk - 0.4) / 0.6) : 1.0);
+        if (newTrack)
+        {
+            QRectF in(g.text.left() - 1, r.center().y() - 18, g.text.width() + 2, 36);
+            if (g.hasBar && g.bar.top() > r.center().y()) // на полоску позиции строки не заезжают
+                in.setBottom(qMin(in.bottom(), g.bar.top()));
+            rolled(in, -in.height() * turn, [&] { drawTexts(s.prevArtist, s.prevTitle, 1 - turn); });
+            rolled(in, in.height() * (1 - turn), [&] { drawTexts(s.artist, s.title, turn); });
+        }
+        else
+            drawTexts(s.artist, s.title, 1.0);
     }
     if (frac >= 0 && g.hasBar)
     {
@@ -16416,6 +16442,7 @@ void TaskbarWindow::applyMedia(const Media::State& ms)
         updateItem(QStringLiteral("player"));
     syncPlayerFx();
     syncCapsule();
+    syncLyrics();
 }
 
 QRect TaskbarWindow::playerArea() const
@@ -21416,6 +21443,10 @@ bool TaskbarWindow::kindMenu(PanelMenu& m, int item)
             connect(m.addAction(TXT("Следующий трек")), &QAction::triggered, this, [this] { m_media->command(Media::Command::Next); });
         if (!m_state.playerApp.isEmpty())
             connect(m.addAction(TXT("Открыть программу")), &QAction::triggered, this, [this] { openPlayerApp(); });
+        m.addSeparator();
+        if (m_lyrics)
+            addLyricsMenu(*m.addMenu(TXT("Текст песни")));
+        WidgetOptions::add(m, id, true);
     }
     return !m.isEmpty();
 }

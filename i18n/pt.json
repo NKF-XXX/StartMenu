@@ -3143,5 +3143,19 @@
 "3141": "%1 mm",
 "3142": "%1 à noite",
 "3143": "Sem precipitação",
-"3144": "Precipitação"
+"3144": "Precipitação",
+"3145": "Letra atrasada: 0,5 s antes",
+"3146": "Letra adiantada: 0,5 s depois",
+"3147": "Não é esta música",
+"3148": "Pasta com suas letras (.lrc)",
+"3149": "Letra da música",
+"3150": "Letra acima da música",
+"3151": "Os versos no ritmo da música, acima do player ou da cápsula. O título, o artista e a duração são enviados ao lrclib.net, que devolve a letra. Se não houver letra, o painel não aparece.",
+"3152": "letra música palavras karaokê player versos lyrics internet",
+"3153": "Como a letra se ilumina",
+"3154": "A luz avança palavra por palavra com a voz, ou a linha inteira acende de uma vez.",
+"3155": "letra música palavras linha destaque karaokê",
+"3156": "Palavra por palavra",
+"3157": "Linha inteira",
+"3158": "Letra acima da barra de tarefas"
 }

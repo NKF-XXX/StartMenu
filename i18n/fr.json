@@ -3143,5 +3143,19 @@
 "3141": "%1 mm",
 "3142": "%1 la nuit",
 "3143": "Pas de précipitations",
-"3144": "Précipitations"
+"3144": "Précipitations",
+"3145": "Paroles en retard : 0,5 s plus tôt",
+"3146": "Paroles en avance : 0,5 s plus tard",
+"3147": "Ce n’est pas la bonne chanson",
+"3148": "Dossier de vos paroles (.lrc)",
+"3149": "Paroles",
+"3150": "Paroles au-dessus de la musique",
+"3151": "Les lignes de la chanson au rythme de la musique, au-dessus du lecteur ou de la capsule. Le titre, l’artiste et la durée sont envoyés à lrclib.net, qui renvoie les paroles. S’il n’y en a pas, rien ne s’affiche.",
+"3152": "paroles chanson mots karaoké musique lecteur lignes lyrics internet",
+"3153": "Éclairage des paroles",
+"3154": "La lumière suit la voix mot à mot, ou toute la ligne s’allume d’un coup.",
+"3155": "paroles chanson mots ligne surlignage karaoké",
+"3156": "Mot à mot",
+"3157": "Ligne entière",
+"3158": "Paroles au-dessus de la barre des tâches"
 }
