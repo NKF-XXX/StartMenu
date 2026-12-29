@@ -3115,5 +3115,8 @@
 "3113": "Imagens (*.png *.jpg *.jpeg *.ico *.gif *.webp *.bmp)",
 "3114": "Comentário, erro ou ideia…",
 "3115": "Comentário, erro ou ideia",
-"3116": "Um formulário curto no navegador, sem cadastro. Só a versão do programa e o estilo do menu são incluídos."
+"3116": "Um formulário curto no navegador, sem cadastro. Só a versão do programa e o estilo do menu são incluídos.",
+"3117": "Cápsula",
+"3118": "Uma única ilha para tudo o que acontece: volume, música, temporizador, captura de tela, fones. Ela muda de tamanho sozinha e as vizinhas ficam no lugar. A música aparece aqui se “Player” não estiver na barra. Se não houver espaço, o evento aparece em um cartão acima da barra.",
+"3119": "cápsula ilha eventos volume música temporizador cartão dinâmica"
 }

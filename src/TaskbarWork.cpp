@@ -125,7 +125,7 @@ void TaskbarWindow::flyColor(const QColor& c)
     }
     QRectF from;
     if (m_evtOn && m_evt.kind == 3)
-        from = eventPicRect(spot(QStringLiteral("~event")));
+        from = eventPicRect(spot(QStringLiteral("~event")), m_evt);
     if (from.isEmpty())
         from = shownRect("clock");
     const QRgb rgb = c.rgb();

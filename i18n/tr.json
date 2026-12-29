@@ -3115,5 +3115,8 @@
 "3113": "Resimler (*.png *.jpg *.jpeg *.ico *.gif *.webp *.bmp)",
 "3114": "Görüş, hata veya fikir…",
 "3115": "Görüş, hata veya fikir",
-"3116": "Tarayıcıda kısa bir form, kayıt gerekmez. Yalnızca program sürümü ve menü stili eklenir."
+"3116": "Tarayıcıda kısa bir form, kayıt gerekmez. Yalnızca program sürümü ve menü stili eklenir.",
+"3117": "Kapsül",
+"3118": "Olan biten her şey için tek ada: ses düzeyi, müzik, zamanlayıcı, ekran görüntüsü, kulaklık. Boyutunu kendisi değiştirir, komşuları yerinde kalır. Çubukta “Oynatıcı” yoksa müzik burada görünür. Boş yer yoksa olay, çubuğun üstündeki kartta gösterilir.",
+"3119": "kapsül ada olaylar ses müzik zamanlayıcı kart dinamik"
 }

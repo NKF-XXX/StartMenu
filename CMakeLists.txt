@@ -172,6 +172,7 @@ add_executable(StartMenu WIN32
     src/PanelText.h
     src/TaskbarWork.cpp                         # панель: палитра и «Вернуться к делу»
     src/TaskbarContext.cpp src/CalendarFeed.h src/CalendarFeed.cpp # панель: острова под программу, «Следующая встреча»
+    src/TaskbarCapsule.cpp                      # панель: капсула событий и карточка над панелью
     src/TaskbarPlan.cpp                         # панель: напоминания из календаря
     src/TaskbarWait.cpp                         # панель: «Ждёт вас», остров загрузки, живая кромка
     src/UserIsland.h  src/UserIsland.cpp  src/UserIslandSamples.cpp  src/TaskbarMine.cpp # свои островки со сценариями

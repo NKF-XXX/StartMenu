@@ -3115,5 +3115,8 @@
 "3113": "Images (*.png *.jpg *.jpeg *.ico *.gif *.webp *.bmp)",
 "3114": "Feedback, a bug or an idea…",
 "3115": "Feedback, a bug or an idea",
-"3116": "A short form in the browser, no account needed. Only the app version and the menu style are added to it."
+"3116": "A short form in the browser, no account needed. Only the app version and the menu style are added to it.",
+"3117": "Capsule",
+"3118": "One island for everything that happens: volume, music, timer, screenshot, headphones. It resizes itself while its neighbours stay in place. Music appears here if there is no “Player” on the taskbar. If there is no free space, the event is shown on a card above the taskbar.",
+"3119": "capsule island events volume music timer card dynamic"
 }

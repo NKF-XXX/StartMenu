@@ -342,9 +342,14 @@ bool TaskbarWindow::shelfAway(const QString& path) const
     return path == m_shelfComing || std::any_of(m_shelfIn.cbegin(), m_shelfIn.cend(), [&path](const ShelfIn& f) { return f.path == path; });
 }
 
-QList<TaskbarWindow::RenderBtn> TaskbarWindow::eventButtons(const QRectF& cell) const
+QList<TaskbarWindow::RenderBtn> TaskbarWindow::eventButtonsOf(const QRectF& cell, const EventInfo& e) const
 {
-    if (m_evt.kind != 1 || !Settings::get().taskbarShelf || cell.width() < eventSize(false).width() - 1) // в тесноте кнопке нет места
+    if (e.kind == 8 && cell.width() >= eventSizeOf(e, false).width() - 1) // назад, пауза, вперёд
+    {
+        const qreal x = cell.right() - 4 - 84, y = cell.center().y() - 16;
+        return {{1, QRectF(x, y, 28, 32)}, {2, QRectF(x + 28, y, 28, 32)}, {3, QRectF(x + 56, y, 28, 32)}};
+    }
+    if (e.kind != 1 || !Settings::get().taskbarShelf || cell.width() < eventSizeOf(e, false).width() - 1) // в тесноте кнопке нет места
         return {};
     return {{1, QRectF(cell.right() - 2 - eventBtnW(), cell.center().y() - EventBtn / 2.0, eventBtnW(), EventBtn)}};
 }

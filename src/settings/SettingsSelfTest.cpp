@@ -333,7 +333,7 @@ int runSettingsSelfTest(int argc, char* argv[])
         check(!dup, "индексы: id строк не повторяются между разделами");
         check(secs.size() == 8 && taskbarRows >= 40 && taskbarOk, "панель задач: строки панели в своём разделе, подсветка плеера — в «Виджетах», игра — в «Панели задач»");
         // Полный перечень до переделки окна: ни одна настройка не потерялась
-        check(ids.size() == 249, qPrintable(QStringLiteral("индекс: строк %1").arg(ids.size())));
+        check(ids.size() == 250, qPrintable(QStringLiteral("индекс: строк %1").arg(ids.size())));
         check(ids.contains(QStringLiteral("widgets.limitsConsent")) && ids.contains(QStringLiteral("widgets.limitsClear")), "лимиты ИИ: строки согласия и очистки кэша в индексе");
         check(ids.contains(QStringLiteral("widgets.sysmon.cpu")) && ids.contains(QStringLiteral("widgets.claudelimits.chatgpt")) && ids.contains(QStringLiteral("widgets.claudelimits.menu"))
                   && !ids.contains(QStringLiteral("widgets.codexlimits")),

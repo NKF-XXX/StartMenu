@@ -3115,5 +3115,8 @@
 "3113": "Imágenes (*.png *.jpg *.jpeg *.ico *.gif *.webp *.bmp)",
 "3114": "Comentario, error o idea…",
 "3115": "Comentario, error o idea",
-"3116": "Un formulario corto en el navegador, sin registro. Solo se añaden la versión del programa y el estilo del menú."
+"3116": "Un formulario corto en el navegador, sin registro. Solo se añaden la versión del programa y el estilo del menú.",
+"3117": "Cápsula",
+"3118": "Una sola isla para todo lo que ocurre: volumen, música, temporizador, captura de pantalla, auriculares. Cambia de tamaño sola y las vecinas no se mueven. La música aparece aquí si «Reproductor» no está en la barra. Si no hay sitio, el evento se muestra en una tarjeta sobre la barra.",
+"3119": "cápsula isla eventos volumen música temporizador tarjeta dinámica"
 }

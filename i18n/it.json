@@ -3115,5 +3115,8 @@
 "3113": "Immagini (*.png *.jpg *.jpeg *.ico *.gif *.webp *.bmp)",
 "3114": "Commento, errore o idea…",
 "3115": "Commento, errore o idea",
-"3116": "Un breve modulo nel browser, senza registrazione. Vengono aggiunti solo la versione del programma e lo stile del menu."
+"3116": "Un breve modulo nel browser, senza registrazione. Vengono aggiunti solo la versione del programma e lo stile del menu.",
+"3117": "Capsula",
+"3118": "Un’unica isola per tutto ciò che accade: volume, musica, timer, screenshot, cuffie. Cambia dimensione da sola e le vicine restano ferme. La musica appare qui se “Lettore” non è sulla barra. Se non c’è spazio, l’evento compare in una scheda sopra la barra.",
+"3119": "capsula isola eventi volume musica timer scheda dinamica"
 }

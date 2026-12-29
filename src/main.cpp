@@ -3503,7 +3503,7 @@ int main(int argc, char* argv[])
                 w.setPreviewLimit(a[lv + 1].toInt());
             // --event shot|copy|color|phones: временный остров; --focus СЕК: «Фокус», осталось столько секунд из 50 минут; --stack: стопка группы меню в доке
             if (const int ev = static_cast<int>(a.indexOf(QStringLiteral("--event"))); ev >= 0 && ev + 1 < a.size())
-                w.setPreviewEvent(a[ev + 1] == QLatin1String("copy") ? 2 : a[ev + 1] == QLatin1String("color") ? 3 : a[ev + 1] == QLatin1String("phones") ? 4 : a[ev + 1] == QLatin1String("lowphones") ? 5 : a[ev + 1] == QLatin1String("caps") ? 6 : 1);
+                w.setPreviewEvent(a[ev + 1] == QLatin1String("copy") ? 2 : a[ev + 1] == QLatin1String("color") ? 3 : a[ev + 1] == QLatin1String("phones") ? 4 : a[ev + 1] == QLatin1String("lowphones") ? 5 : a[ev + 1] == QLatin1String("caps") ? 6 : a[ev + 1] == QLatin1String("volume") ? 7 : a[ev + 1] == QLatin1String("music") ? 8 : a[ev + 1] == QLatin1String("timer") ? 9 : 1);
             if (a.contains(QStringLiteral("--phones"))) // --phones 0…100: заряд наушников у значка звука
                 w.setPreviewPhones(argAfter("--phones", -1));
             // --load 1|2: загрузка идёт или готова; --wait N: «Ждёт вас»; --wait-list файл.png: его список; --edge 1…5: живая кромка рендера, таймера, таймера на паузе, двух и трёх таймеров; 6, 7, 8 — таймер закончился: заливка, пульс, прыжок

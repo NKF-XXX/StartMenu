@@ -1948,6 +1948,7 @@ TaskbarWindow::TaskbarWindow(bool preview)
 
     auto* soundTimer = new QTimer(this);
     connect(soundTimer, &QTimer::timeout, this, [this, n = 0]() mutable {
+        syncCapsule(); // страховка: конец игры, «Фокуса», переноса
         if (++n % 5 == 0 && hasWidget(QStringLiteral("sound"))) // громкость приходит событием (watchVolume), опрос — страховка
             pollSound();
         if (hasWidget(QStringLiteral("mic")))
@@ -1964,11 +1965,24 @@ TaskbarWindow::TaskbarWindow(bool preview)
     m_evtTimer->setSingleShot(true);
     connect(m_evtTimer, &QTimer::timeout, this, [this] {
         const int item = phantomItem(EventId);
-        if (m_evtDrag || m_menuFor == QLatin1String(EventId) || (item >= 0 && ((m_hover.item == item && underMouse()) || m_press.item == item)))
+        if (m_evtDrag || m_menuFor == QLatin1String(EventId) || capsuleCardHovered() || (item >= 0 && ((m_hover.item == item && underMouse()) || m_press.item == item)))
             m_evtTimer->start(1000); // под курсором остров не исчезает
         else
             hideEventIsland();
     });
+    m_capAnim = new QVariantAnimation(this);
+    m_capAnim->setStartValue(0.0);
+    m_capAnim->setEndValue(1.0);
+    m_capAnim->setDuration(260);
+    connect(m_capAnim, &QVariantAnimation::valueChanged, this, [this](const QVariant& v) {
+        m_capT = v.toReal();
+        if (m_capT >= 1)
+            m_capOld = EventInfo();
+        updateItem(QLatin1String(EventId));
+    });
+    m_capTick = new QTimer(this);
+    m_capTick->setInterval(50);
+    connect(m_capTick, &QTimer::timeout, this, &TaskbarWindow::capsuleTick);
     m_clipTimer = new QTimer(this);
     m_clipTimer->setSingleShot(true);
     m_clipTimer->setInterval(80);
@@ -2185,7 +2199,12 @@ TaskbarWindow::TaskbarWindow(bool preview)
         });
         Audio::watchVolume(this, [this](float v, bool muted) { // ролик клавиатуры, другая программа, наш же микшер
             if (m_clock.elapsed() - m_sndWheelAt > WheelEchoMs)
+            {
+                const bool changed = qRound(v * 100) != m_state.volume || muted != m_state.muted;
                 applyVolume(qRound(v * 100), muted, true);
+                if (changed)
+                    capsuleVolume();
+            }
         });
     if (!m_preview)
         Audio::watchDevices(this, [this] { // устройство подключили, отключили или выбрали другое
@@ -7705,7 +7724,9 @@ void TaskbarWindow::animTick()
 bool TaskbarWindow::inkable(const TaskbarItem& it) const
 {
     const QString& id = it.widgetId;
-    const bool timers = id == QLatin1String("timer") || id == QLatin1String(EdgeId);
+    if (id == QLatin1String(EventId) && (m_evt.kind == 7 || m_evt.kind == 8))
+        return false; // своя подкраска и кнопки
+    const bool timers = id == QLatin1String("timer") || id == QLatin1String(EdgeId) || (id == QLatin1String(EventId) && m_evt.kind == 9);
     if (!timers && !isTempIsland(id) && id != QLatin1String("zones") && id != QLatin1String("notes") && id != QLatin1String("energy"))
         return false;
     if (id == QLatin1String(ShelfId) && m_shelf.offer) // файл над «Положить сюда» — та же светлая заливка: отпускай; полная полка не зовёт
@@ -7834,6 +7855,9 @@ void TaskbarWindow::syncHover()
         // Кнопки «Активного окна» видны, пока курсор над островом, в том числе над самой кнопкой
         if (m_hover.part > 0 && m_hover.item >= 0 && m_hover.item < m_items.size() && m_items[m_hover.item].widgetId == QLatin1String("context"))
             hot.append(QStringLiteral("c:") + m_items[m_hover.item].instanceId);
+        // И кнопки музыки в капсуле
+        if (m_hover.item >= 0 && m_hover.item < m_items.size() && m_hover.app < 0 && m_evt.kind == 8 && m_items[m_hover.item].widgetId == QLatin1String(EventId))
+            hot.append(QStringLiteral("v:0"));
     }
     const QString ink = inkTarget();
     if (ink.isEmpty() ? std::any_of(m_ink.cbegin(), m_ink.cend(), [](qreal k) { return k > 0; }) : m_ink.value(ink, 0) < 1)
@@ -7963,7 +7987,7 @@ TaskbarWindow::Hit TaskbarWindow::hitAt(const QPoint& pos) const
                     if (pos.x() >= b.rect.left() && pos.x() < b.rect.right() + 1)
                         h.part = b.part;
             }
-            else if (m_items[c.item].widgetId == QLatin1String(EventId))
+            else if (m_items[c.item].widgetId == QLatin1String(EventId) && m_evt.kind != 9)
             {
                 for (const RenderBtn& b : eventButtons(QRectF(c.rect)))
                     if (pos.x() >= b.rect.left() && pos.x() < b.rect.right() + 1)
@@ -7972,7 +7996,7 @@ TaskbarWindow::Hit TaskbarWindow::hitAt(const QPoint& pos) const
             else if (isTimers(c.item))
             {
                 const QRectF area = timerArea(c.item, QRectF(c.rect));
-                h.part = m_items[c.item].widgetId == QLatin1String(EdgeId) || (!area.isEmpty() && (TaskbarSide::on() ? pos.x() < area.right() : pos.x() >= area.left())) ? 1 : 0;
+                h.part = m_items[c.item].widgetId != QLatin1String("timer") || (!area.isEmpty() && (TaskbarSide::on() ? pos.x() < area.right() : pos.x() >= area.left())) ? 1 : 0;
                 const QList<QRectF> cells = h.part > 0 ? edgeCells(area) : QList<QRectF>();
                 for (int k = 1; k < cells.size(); ++k)
                     if (TaskbarSide::on() ? pos.x() < cells[k].right() : pos.x() >= cells[k].left())
@@ -8200,7 +8224,9 @@ QString TaskbarWindow::tipFor(const Hit& h) const
     }
     if (id == QLatin1String(FocusId))
         return TXT("Показать скрытые острова на 5 секунд");
-    if (id == QLatin1String(EventId))
+    if (id == QLatin1String(EventId) && m_evt.kind == 8)
+        return h.part == 1 ? TXT("Предыдущий трек") : h.part == 2 ? (m_state.playing ? TXT("Пауза") : TXT("Играть")) : h.part == 3 ? TXT("Следующий трек") : QString();
+    if (id == QLatin1String(EventId) && m_evt.kind != 9)
         return h.part > 0 ? TXT("В полку") : QString();
     if (id == QLatin1String(ShelfId))
         return shelfTip();
@@ -8720,6 +8746,11 @@ void TaskbarWindow::paintPanel(QPainter& p, const State& s, const Shown& sh, boo
             p.setPen(QPen(Theme::Light ? QColor(0, 0, 0, 26) : QColor(255, 255, 255, 24), 1));
             p.setBrush(Theme::Light ? QColor(255, 255, 255, 245) : mixColor(Theme::Rgba::from(surfaceColor(), 245).color(), QColor(255, 255, 255, 245), 0.12));
             p.drawRoundedRect(r.adjusted(0.5, 0.5, -0.5, -0.5), PanelKind::HeldRadius, PanelKind::HeldRadius);
+        }
+        else if (ownA < 0.996 && is.key == QLatin1String(EventId) && capsuleOn())
+        {
+            p.setOpacity(is.alpha * m_kw.solid);
+            paintCapsuleTint(p, r, PanelKind::HeldRadius);
         }
         else if (ownA < 0.996 && isTempIsland(is.key))
         {
@@ -12704,14 +12735,20 @@ int TaskbarWindow::eventBtnW() const
     return QFontMetrics(textFont(Theme::Scale::FontSmall, true)).horizontalAdvance(TXT("В полку")) + 20;
 }
 
-QSize TaskbarWindow::eventSize(bool compact, bool withButton) const
+QSize TaskbarWindow::eventSizeOf(const EventInfo& e, bool compact, bool withButton) const
 {
-    const int pic = m_evt.kind == 1 ? (TaskbarSide::on() ? EventThumbH : EventThumbW) : m_evt.kind == 3 ? EventSwatch : 16;
+    if (e.kind == 7) // динамик, полоса, проценты
+        return {compact ? 72 : 240, IslandH - 2 * IslandPadY};
+    if (e.kind == 8) // обложка, название, волна или кнопки
+        return {compact ? 40 : 260, IslandH - 2 * IslandPadY};
+    if (e.kind == 9)
+        return {edgeLabelSize(compact).width(), IslandH - 2 * IslandPadY};
+    const int pic = e.kind == 1 ? (TaskbarSide::on() ? EventThumbH : EventThumbW) : e.kind == 3 ? EventSwatch : 16;
     if (compact || TaskbarSide::on())
         return {pic + 8, IslandH - 2 * IslandPadY};
-    const int text = qMax(QFontMetrics(textFont(Theme::Scale::FontSmall, true)).horizontalAdvance(m_evt.title),
-                          QFontMetrics(textFont(Theme::Scale::FontCaption)).horizontalAdvance(m_evt.sub));
-    const int button = withButton && m_evt.kind == 1 && Settings::get().taskbarShelf ? eventBtnW() + 2 : 0; // «В полку»
+    const int text = qMax(QFontMetrics(textFont(Theme::Scale::FontSmall, true)).horizontalAdvance(e.title),
+                          QFontMetrics(textFont(Theme::Scale::FontCaption)).horizontalAdvance(e.sub));
+    const int button = withButton && e.kind == 1 && Settings::get().taskbarShelf ? eventBtnW() + 2 : 0; // «В полку»
     return {qMin(4 + pic + 8 + text + 8, 220 - 2 * islPad()) + button, IslandH - 2 * IslandPadY};
 }
 
@@ -12762,7 +12799,9 @@ TaskbarWindow::Placement TaskbarWindow::overlayLayout(const Placement& base, int
         pl = clockLayout(pl, W, phantomItem(LoadId), {loadSize(false).width(), loadSize(true).width()});
     if (planWanted())
         pl = planLayout(pl, W);
-    if (m_evtOn && !focusHiding())
+    if (m_evtOn && !focusHiding() && capsuleOn())
+        pl = capsuleLayout(pl, W);
+    else if (m_evtOn && !focusHiding())
         pl = clockLayout(pl, W, phantomItem(EventId), {eventSize(false).width(), eventSize(false, false).width(), eventSize(true).width()}, true);
     return pl;
 }
@@ -13055,20 +13094,59 @@ void TaskbarWindow::overlayRelayout(bool out)
     update();
 }
 
-QRectF TaskbarWindow::eventPicRect(const QRectF& r) const
+QRectF TaskbarWindow::eventPicRect(const QRectF& r, const EventInfo& e) const
 {
     if (r.isEmpty())
         return {};
-    const qreal pic = m_evt.kind == 1 ? EventThumbW : m_evt.kind == 3 ? EventSwatch : 16;
-    const qreal picH = m_evt.kind == 1 ? EventThumbH : m_evt.kind == 3 ? EventSwatch : 16;
+    const qreal pic = e.kind == 1 ? EventThumbW : e.kind == 3 ? EventSwatch : 16;
+    const qreal picH = e.kind == 1 ? EventThumbH : e.kind == 3 ? EventSwatch : 16;
     return {TaskbarSide::standing ? r.center().x() - pic / 2 : r.left() + 4, r.center().y() - picH / 2, pic, picH};
 }
 
 void TaskbarWindow::paintEventCell(QPainter& p, const QRectF& r) const
 {
-    const bool shot = m_evt.kind == 1;
-    const QRectF pr = eventPicRect(r);
-    if (shot && !m_evt.thumb.isNull())
+    if (!capsuleOn() || !canAnimate())
+    {
+        paintEventBody(p, r, m_evt);
+        return;
+    }
+    // Пока капсула меняет размер, содержимое стоит по её середине и не перекраивается на каждом кадре
+    qreal w = r.width();
+    for (const Cell& c : m_layout.cells)
+        if (c.item >= 0 && c.item < m_items.size() && m_items[c.item].widgetId == QLatin1String(EventId))
+            w = c.rect.width();
+    const auto layer = [&](const EventInfo& e, qreal width, qreal k) {
+        k = qBound(0.0, k, 1.0);
+        if (e.kind == 0 || k <= 0.004)
+            return;
+        p.save();
+        p.setClipRect(r.adjusted(-2, -6, 2, 2), Qt::IntersectClip);
+        p.setOpacity(p.opacity() * k);
+        if (k < 1)
+        {
+            const qreal s = 0.94 + 0.06 * TaskbarAnim::easeOutCubic(k);
+            p.translate(r.center());
+            p.scale(s, s);
+            p.translate(-r.center());
+        }
+        paintEventBody(p, QRectF(r.center().x() - width / 2, r.top(), width, r.height()), e);
+        p.restore();
+    };
+    if (m_capT < 1)
+        layer(m_capOld, m_capOldW, 1 - m_capT / 0.42);
+    layer(m_evt, w, m_capT < 1 ? (m_capT - 0.28) / 0.72 : 1);
+}
+
+void TaskbarWindow::paintEventBody(QPainter& p, const QRectF& r, const EventInfo& e) const
+{
+    if (e.kind >= 7)
+    {
+        paintCapsuleBody(p, r, e, islandMeta());
+        return;
+    }
+    const bool shot = e.kind == 1;
+    const QRectF pr = eventPicRect(r, e);
+    if (shot && !e.thumb.isNull())
     {
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
@@ -13077,7 +13155,7 @@ void TaskbarWindow::paintEventCell(QPainter& p, const QRectF& r) const
         clip.addRoundedRect(pr, Theme::Scale::RadiusChip, Theme::Scale::RadiusChip);
         p.save();
         p.setClipPath(clip, Qt::IntersectClip);
-        p.drawPixmap(pr, m_evt.thumb, QRectF(m_evt.thumb.rect()));
+        p.drawPixmap(pr, e.thumb, QRectF(e.thumb.rect()));
         p.restore();
         QColor edge = Theme::SubText.color();
         edge.setAlpha(90);
@@ -13086,25 +13164,25 @@ void TaskbarWindow::paintEventCell(QPainter& p, const QRectF& r) const
         p.drawRoundedRect(pr.adjusted(0.5, 0.5, -0.5, -0.5), Theme::Scale::RadiusChip, Theme::Scale::RadiusChip);
         p.restore();
     }
-    else if (m_evt.kind == 3)
+    else if (e.kind == 3)
     {
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         QColor edge = Theme::SubText.color(); // кант, как у миниатюры: чёрный и белый не сливаются с островом
         edge.setAlpha(90);
         p.setPen(QPen(edge, 1));
-        p.setBrush(m_evt.color);
+        p.setBrush(e.color);
         p.drawRoundedRect(pr.adjusted(0.5, 0.5, -0.5, -0.5), Theme::Scale::RadiusChip, Theme::Scale::RadiusChip);
         p.restore();
     }
-    else if (m_evt.kind == 4 || m_evt.kind == 5)
+    else if (e.kind == 4 || e.kind == 5)
     {
         p.save();
         p.setRenderHint(QPainter::Antialiasing);
         drawOutputGlyph(p, pr.center(), Theme::TextColor.color(), Audio::Kind::Headphones);
         p.restore();
     }
-    else if (m_evt.kind == 6)
+    else if (e.kind == 6)
     {
         // Стрелка вверх с чертой, как на клавише: включён — залита, выключен — контур
         const QPointF c = pr.center();
@@ -13115,7 +13193,7 @@ void TaskbarWindow::paintEventCell(QPainter& p, const QRectF& r) const
         p.setRenderHint(QPainter::Antialiasing);
         const QColor ink = Theme::TextColor.color();
         p.setPen(QPen(ink, 1.4, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-        p.setBrush(m_evt.on ? QBrush(ink) : QBrush(Qt::NoBrush));
+        p.setBrush(e.on ? QBrush(ink) : QBrush(Qt::NoBrush));
         p.drawPath(arrow);
         p.drawLine(c + QPointF(-3, 7), c + QPointF(3, 7));
         p.restore();
@@ -13124,7 +13202,7 @@ void TaskbarWindow::paintEventCell(QPainter& p, const QRectF& r) const
         drawFlyoutIcon(p, FIcon::Check, pr, Theme::TextColor.color());
     if (TaskbarSide::standing)
         return;
-    const QList<RenderBtn> btns = eventButtons(r);
+    const QList<RenderBtn> btns = eventButtonsOf(r, e);
     for (const RenderBtn& b : btns)
     {
         const Hov hv = m_hov.value(QStringLiteral("v:") + QString::number(b.part));
@@ -13150,10 +13228,10 @@ void TaskbarWindow::paintEventCell(QPainter& p, const QRectF& r) const
     const qreal cy = r.center().y();
     p.setFont(f1);
     p.setPen(Theme::TextColor.color());
-    p.drawText(QRectF(tr.left(), cy - 17, tr.width(), 17), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(f1).elidedText(m_evt.title, Qt::ElideRight, static_cast<int>(tr.width()) + 1));
+    p.drawText(QRectF(tr.left(), cy - 17, tr.width(), 17), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(f1).elidedText(e.title, Qt::ElideRight, static_cast<int>(tr.width()) + 1));
     p.setFont(f2);
     p.setPen(islandMeta());
-    p.drawText(QRectF(tr.left(), cy, tr.width(), 16), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(f2).elidedText(m_evt.sub, Qt::ElideRight, static_cast<int>(tr.width()) + 1));
+    p.drawText(QRectF(tr.left(), cy, tr.width(), 16), Qt::AlignLeft | Qt::AlignVCenter, QFontMetrics(f2).elidedText(e.sub, Qt::ElideRight, static_cast<int>(tr.width()) + 1));
 }
 
 void TaskbarWindow::paintFocusShade(QPainter& p, const State& s, const QRectF& r) const
@@ -13586,7 +13664,7 @@ void TaskbarWindow::dropOverlays()
         if (m_tweenOn)
             snapAnim();
     }
-    hideEventIsland(false);
+    hideEventIsland(false, true);
     if (loadWanted() || waitWanted() || edgeLabelWanted() || paletteWanted() || returnWanted() || !contextIslands().isEmpty())
     {
         m_wait.hold = true; // вернёт releaseWaitHold, когда остров отпустят
@@ -14118,16 +14196,31 @@ void TaskbarWindow::onClipboard()
 
 void TaskbarWindow::showEventIsland(const EventInfo& e)
 {
+    const bool fresh = !m_evtOn, cap = capsuleOn();
+    if (cap && !fresh && !(e.kind == 7 && m_evt.kind == 7)) // громкость крутят дальше: меняются только полоса и число
+        capsuleSwap();
     m_evt = e;
-    const bool fresh = !m_evtOn;
     m_evtOn = true;
-    if (fresh)
+    if (fresh || cap)
         overlayRelayout(false);
     else
         relayout();
     update();
     if (m_evtTimer && !m_preview)
-        m_evtTimer->start(m_evt.ms > 0 ? m_evt.ms : EventMs);
+    {
+        if (capsuleIsBase(e.kind))
+            m_evtTimer->stop();
+        else
+            m_evtTimer->start(m_evt.ms > 0 ? m_evt.ms : EventMs);
+    }
+    if (cap && !m_preview)
+    {
+        capsuleTick();
+        if (!capsuleIsBase(e.kind) && e.kind != 7 && !focusHiding() && !capsulePlaced()) // громкость и так показывает окошко Windows на этом же месте
+            showCapsuleCard();
+        else
+            hideCapsuleCard();
+    }
 }
 
 void TaskbarWindow::checkCaps()
@@ -14140,7 +14233,7 @@ void TaskbarWindow::checkCaps()
     const int now = GetKeyState(VK_CAPITAL) & 1; // только «горит ли лампочка», сами клавиши панель не видит
     const bool changed = m_caps >= 0 && now != m_caps;
     m_caps = now;
-    if (!changed || !isVisible() || m_fullscreen || focusOn() || m_dragging || m_resizing || m_evtDrag || (m_evtOn && m_evt.kind != 6))
+    if (!changed || !isVisible() || m_fullscreen || focusOn() || m_dragging || m_resizing || m_evtDrag || (m_evtOn && m_evt.kind < 6))
         return;
     EventInfo e;
     e.kind = 6;
@@ -14280,10 +14373,21 @@ void TaskbarWindow::setPhones(int pct)
         updateItem(QStringLiteral("sound"));
 }
 
-void TaskbarWindow::hideEventIsland(bool animate)
+void TaskbarWindow::hideEventIsland(bool animate, bool force)
 {
     if (!m_evtOn)
         return;
+    hideCapsuleCard();
+    if (const int base = force ? 0 : capsuleBase(); base > 0) // событие прошло: в капсуле снова музыка или таймер
+    {
+        if (m_evt.kind != base)
+            showEventIsland(capsuleInfo(base));
+        return;
+    }
+    if (m_capAnim)
+        m_capAnim->stop();
+    m_capT = 1;
+    m_capOld = EventInfo();
     m_evtOn = false;
     if (m_evtTimer)
         m_evtTimer->stop();
@@ -14371,7 +14475,7 @@ void TaskbarWindow::setFocus(int minutes)
     if (minutes <= 0 && !focusOn())
         return;
     const bool was = focusHiding();
-    hideEventIsland(false);
+    hideEventIsland(false, true);
     setSoundOpen(false);
     if (Flyout* f = Flyout::current())
         f->closeAnimated(); // остров, над которым она открыта, может исчезнуть
@@ -14510,6 +14614,18 @@ void TaskbarWindow::setPreviewEvent(int kind)
         m_evt.title = QStringLiteral("Caps Lock");
         m_evt.sub = TXT("Включён");
     }
+    else if (kind == 7)
+        m_state.volume = 64;
+    else if (kind == 8)
+    {
+        const State demo = demoState();
+        m_evt.title = demo.title;
+        m_evt.sub = demo.artist;
+        m_evt.thumb = demo.cover;
+        m_evt.on = true;
+    }
+    else if (kind == 9 && m_wait.timers.isEmpty())
+        setPreviewEdge(2);
     if (kind != 1)
         return;
     QImage img(EventThumbW * 2, EventThumbH * 2, QImage::Format_RGB32); // выдуманный снимок: окно на фоне
@@ -14609,6 +14725,26 @@ void TaskbarWindow::selfTestOverlay(QStringList& bad)
                     bad << tag + QStringLiteral("плашка сдвинула «%1»").arg(it.key());
             if (!sameItems(realItems()))
                 bad << tag + QStringLiteral("на запись ушли изменённые места");
+            // Капсула: соседи стоят, у содержимого разной ширины одна середина, нет места — острова нет вовсе
+            int mid = -1;
+            for (const int kind : {7, 8, 6})
+            {
+                setPreviewEvent(kind);
+                m_evtOn = false;
+                showEventIsland(m_evt);
+                const QHash<QString, QRect> cap = snapshot();
+                for (auto it = before.cbegin(); it != before.cend(); ++it)
+                    if (cap.value(it.key()) != it.value())
+                        bad << tag + QStringLiteral("капсула %1 сдвинула «%2»").arg(kind).arg(it.key());
+                if (overlaps())
+                    bad << tag + QStringLiteral("капсула %1 легла на соседа").arg(kind);
+                const QRect r = cap.value(QLatin1String(EventId));
+                if (w > 1600 && r.isNull())
+                    bad << tag + QStringLiteral("капсула %1 не показана").arg(kind);
+                if (w > 1600 && mid >= 0 && qAbs(r.center().x() - mid) > 1)
+                    bad << tag + QStringLiteral("капсула %1 перескочила").arg(kind);
+                mid = r.center().x();
+            }
             hideEventIsland(false);
             if (snapshot() != before || !sameItems(m_items))
                 bad << tag + QStringLiteral("после ухода соседи не вернулись");
@@ -15947,6 +16083,7 @@ void TaskbarWindow::hidePlayer()
     m_islandOut = true;
     relayout();
     update();
+    syncCapsule();
 }
 
 qint64 TaskbarWindow::animNow() const
@@ -16097,6 +16234,7 @@ void TaskbarWindow::applyMedia(const Media::State& ms)
     else
         updateItem(QStringLiteral("player"));
     syncPlayerFx();
+    syncCapsule();
 }
 
 QRect TaskbarWindow::playerArea() const
@@ -16216,6 +16354,7 @@ void TaskbarWindow::togglePlayPause()
     syncGlowTimer();
     syncPlayerFx();
     updateItem(QStringLiteral("player"));
+    syncCapsule();
 }
 
 // Открыть программу, из которой играет звук: окно уже есть — вперёд, иначе запускаем; источник неизвестен — ничего
@@ -16651,7 +16790,7 @@ void TaskbarWindow::syncServices()
     else if (!priv)
         m_privTimer->stop();
     pollPrivacy();
-    if (hasWidget(QStringLiteral("player")))
+    if (hasWidget(QStringLiteral("player")) || (capsuleOn() && !m_preview))
     {
         if (!m_media)
         {
@@ -16746,6 +16885,9 @@ void TaskbarWindow::syncServices()
 
     pollMic();
     syncMic();
+    if (!capsuleOn() && m_evtOn && m_evt.kind >= 7) // капсулу выключили
+        hideEventIsland(false, true);
+    syncCapsule();
 }
 
 // Перерисовать только ячейку элемента (живой уровень микрофона не должен перерисовывать всю панель)
@@ -16763,7 +16905,7 @@ void TaskbarWindow::updateItem(const QString& widgetId)
             {
                 const QRectF r = m_shown.islands[c.island].rect;
                 const int side = m_kw.isl < 1 && widgetId == QLatin1String("player") ? qCeil(r.width() * GlowExt) : 0; // свет шире группы
-                update(paintRect(r).adjusted(-side, widgetId == QLatin1String(EdgeId) || widgetId == QLatin1String("timer") ? -4 : 0, side, 0)); // плашка таймера подпрыгивает над островом
+                update(paintRect(r).adjusted(-side, widgetId == QLatin1String(EdgeId) || widgetId == QLatin1String("timer") || widgetId == QLatin1String(EventId) ? -4 : 0, side, 0)); // плашка таймера подпрыгивает над островом
             }
             return;
         }
@@ -17156,7 +17298,7 @@ void TaskbarWindow::mouseReleaseEvent(QMouseEvent* e)
             workMenu(m_items[h.item].widgetId == QLatin1String(PaletteId), alongOf(e->globalPosition().toPoint()));
         else if (h.item >= 0 && isContextIsland(m_items[h.item].widgetId))
             ctxMenu(m_items[h.item].widgetId, alongOf(e->globalPosition().toPoint()));
-        else if (h.item >= 0 && hasTempMenu(m_items[h.item].widgetId))
+        else if (h.item >= 0 && hasTempMenu(m_items[h.item].widgetId) && !isTimers(h.item))
             tempMenu(m_items[h.item].widgetId, alongOf(e->globalPosition().toPoint()));
         else if (isTimers(h.item) && h.part > 0)
             timerMenu(h.part, alongOf(e->globalPosition().toPoint()), h.item);
@@ -17245,7 +17387,8 @@ void TaskbarWindow::wheelEvent(QWheelEvent* e)
         }
         return;
     }
-    if (id != QLatin1String("sound") && id != QLatin1String("~appoutput") && !mic)
+    const bool capsule = id == QLatin1String(EventId) && capsuleOn();
+    if (id != QLatin1String("sound") && id != QLatin1String("~appoutput") && !mic && !capsule)
     {
         e->ignore();
         return;
@@ -17290,6 +17433,12 @@ void TaskbarWindow::wheelEvent(QWheelEvent* e)
     if (pct > 0 && m_state.muted)
         Audio::setMuted(false);
     applyVolume(pct, m_state.muted && pct == 0, true);
+    if (capsule)
+    {
+        hideTip();
+        capsuleVolume();
+        return;
+    }
     showTip(TXT("Громкость: %1%").arg(pct), partRect(hitAt(TaskbarSide::flat(e->position().toPoint()))));
 }
 
@@ -19175,22 +19324,8 @@ void TaskbarWindow::clickItem(int item, const QPoint& pos)
         else
             openTimers(item);
     }
-    else if (id == QLatin1String(EventId) && hitAt(pos).part > 0)
-        shotToShelf(eventFile(true), ShelfStore::filePath()); // файл сразу в «Изображениях»: на полке он должен жить
     else if (id == QLatin1String(EventId))
-    {
-        const QString file = m_evt.kind == 1 ? eventFile(false) : QString();
-        if (m_evt.kind == 3)
-            QGuiApplication::clipboard()->setText(ClipEvent::unrealColor(m_evt.color)); // своё копирование остров не показывает
-        else if (m_evt.kind == 4)
-        {
-            Audio::setDefault(m_evt.device);
-            pollSound();
-        }
-        hideEventIsland();
-        if (!file.isEmpty())
-            WinShell::open(file);
-    }
+        eventClick(hitAt(pos).part);
     else if (id == QLatin1String(RenderId))
         renderClick(hitAt(pos).part);
     else if (id == QLatin1String("context"))

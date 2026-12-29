@@ -1519,11 +1519,14 @@ private:
     Placement renderLayout(const Placement& base, int W) const;  // остров сторожа рендера — вплотную слева от дока
     Placement dockLayout(const Placement& base, int W, int item, int fullW, int compactW) const; // временный остров у дока
     Placement gameLayout(const Placement& base, int W) const;    // поверх игры: от островов остаются звук, плеер и часы
+    struct EventInfo;
     static void addPhantomIsland(Placement& pl, int item, int left, int w, int pad);
     void dropOverlays();                        // остров берут в руку: места считаются без временных
-    QSize eventSize(bool compact, bool button = true) const; // ширина ячейки временного острова; button — с «В полку»
+    QSize eventSize(bool compact, bool button = true) const { return eventSizeOf(m_evt, compact, button); }
+    QSize eventSizeOf(const EventInfo& e, bool compact, bool button = true) const; // ширина ячейки временного острова; button — с «В полку»
     void paintEventCell(QPainter& p, const QRectF& r) const;
-    QRectF eventPicRect(const QRectF& cell) const; // миниатюра, образец цвета или значок
+    void paintEventBody(QPainter& p, const QRectF& r, const EventInfo& e) const;
+    QRectF eventPicRect(const QRectF& cell, const EventInfo& e) const; // миниатюра, образец цвета или значок
     void paintFocusShade(QPainter& p, const State& s, const QRectF& r) const;
     void paintFocusClock(QPainter& p, const State& s, const QRectF& r) const;
     void paintContext(QPainter& p, const State& s, const TaskbarItem& it, const QRectF& r, qreal hov, const PartFx* parts) const;
@@ -1533,7 +1536,7 @@ private:
     // Временный остров
     struct EventInfo
     {
-        int kind = 0;             // 0 — нет, 1 — снимок экрана, 2 — «Скопировано», 3 — цвет, 4 — наушники, 5 — они разряжаются, 6 — Caps Lock
+        int kind = 0;             // 0 — нет, 1 — снимок экрана, 2 — «Скопировано», 3 — цвет, 4 — наушники, 5 — они разряжаются, 6 — Caps Lock, 7 — громкость, 8 — музыка, 9 — таймер (8 и 9 стоят, пока идут)
         int ms = 0;               // сколько держать; 0 — обычные 6 с
         bool on = false;          // Caps Lock: включён
         QColor color;             // скопированный цвет
@@ -1546,6 +1549,31 @@ private:
     void syncClipListener();
     void onClipboard();
     void showEventIsland(const EventInfo& e);
+    // Капсула: остров событий, который сам меняет размер под содержимое, а соседи стоят — TaskbarCapsule.cpp
+    static bool capsuleIsBase(int kind) { return kind == 8 || kind == 9; }
+    bool capsuleOn() const;
+    bool capsuleTimers() const;                 // таймер живёт в капсуле, а не в своей подписи
+    int capsuleBase() const;                    // что стоит в капсуле, пока нет событий: 0, 8 или 9
+    EventInfo capsuleInfo(int kind) const;
+    void syncCapsule();
+    void capsuleVolume();                       // громкость сменили клавишами или колесом над капсулой
+    void capsuleSwap();                         // прошлое содержимое гаснет, новое проявляется
+    void capsuleTick();                         // волна музыки
+    Placement capsuleLayout(const Placement& base, int W) const; // на свободное место; нет его — без острова
+    bool capsulePlaced() const;
+    QColor capsuleColor(const EventInfo& e) const;
+    void paintCapsuleTint(QPainter& p, const QRectF& r, qreal rad) const;
+    void paintCapsuleBody(QPainter& p, const QRectF& r, const EventInfo& e, const QColor& meta) const;
+    void showCapsuleCard();                     // места на панели нет — карточка над ней
+    void hideCapsuleCard();
+    bool capsuleCardHovered() const;
+    void eventClick(int part);
+    QString timerHost() const;                  // где сейчас стоят таймеры: свой элемент, подпись или капсула
+    EventInfo m_capOld;
+    qreal m_capT = 1, m_capOldW = 0;
+    class QVariantAnimation* m_capAnim = nullptr;
+    QTimer* m_capTick = nullptr;
+    QPointer<QWidget> m_capCard;
     void checkCaps();                           // нажали Caps Lock — остров на 2 с
     int m_caps = -1;                            // -1 — ещё не смотрели
     void checkPhones();                         // подключили наушники — остров на 4 с
@@ -1562,7 +1590,7 @@ private:
     quint32 m_btSerial = 0;
     bool m_btBusy = false;
     LowPhonesWatch m_phonesLow;
-    void hideEventIsland(bool animate = true);
+    void hideEventIsland(bool animate = true, bool force = false); // force — убрать и музыку с таймером
     bool dragEvent(const QPoint& pos);          // потащили снимок в другую программу
     QString eventFile(bool drag);               // PNG: для просмотра — временный, для перетаскивания — в «Изображениях»
     void expireShot(const QString& file);
@@ -1841,7 +1869,8 @@ private:
     static constexpr int OpenFirstMs = 280;     // островок сначала раскрывается, потом к нему летит капля
     int eventBtnW() const;
     QString m_shelfComing;                      // снимок ещё летит на полку
-    QList<RenderBtn> eventButtons(const QRectF& cell) const; // part: 1 — «в полку»
+    QList<RenderBtn> eventButtons(const QRectF& cell) const { return eventButtonsOf(cell, m_evt); }
+    QList<RenderBtn> eventButtonsOf(const QRectF& cell, const EventInfo& e) const; // part: 1 — «в полку»
     void shotToShelf(const QString& file, const QString& store);
     void flyShot(const QRectF& from, const QString& path);
     void dismissTimer(const QString& key);

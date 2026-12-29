@@ -223,6 +223,9 @@ namespace
             {QStringLiteral("taskbar.focusMin"), TXT("«Без лишнего»: сколько минут"),
              TXT("Средний клик по часам прячет всё, кроме программ и часов. Часы показывают, сколько осталось; повторный клик возвращает панель. Уведомления Windows это не отключает."),
              TXT("фокус помодоро таймер спрятать острова часы средний клик минуты сосредоточиться")},
+            {QStringLiteral("taskbar.capsule"), TXT("Капсула"),
+             TXT("Один остров для всего, что происходит: громкость, музыка, таймер, снимок экрана, наушники. Он сам меняет размер, соседи стоят на месте. Музыка появляется здесь, если на панели нет «Плеера». Нет места — событие покажет карточка сверху."),
+             TXT("капсула остров событий громкость музыка таймер карточка динамический")},
             {QStringLiteral("taskbar.shotIsland"), TXT("Остров «Снимок экрана»"),
              TXT("После снимка на панели на 6 секунд появляется миниатюра: её можно перетащить в другую программу или открыть кликом. Перетащенный файл остаётся в папке «Изображения\\StartMenu»."),
              TXT("снимок экрана скриншот миниатюра временный остров буфер перетащить")},
@@ -1396,6 +1399,9 @@ namespace
         ctx.bindSlider(tearRow, &Settings::taskbarTimerTear, 100, 800, QStringLiteral(" px"));
         ctx.enableWhen(tearRow, [](const Settings& s) { return s.taskbarEnabled; });
 
+        SettingRow* capsuleRow = screenGroup->addRow(idx["taskbar.capsule"]);
+        ctx.bindToggle(capsuleRow, &Settings::taskbarCapsule);
+        ctx.enableWhen(capsuleRow, [](const Settings& s) { return s.taskbarEnabled; });
         SettingRow* shotRow = screenGroup->addRow(idx["taskbar.shotIsland"]);
         ctx.bindToggle(shotRow, &Settings::taskbarShotIsland);
         ctx.enableWhen(shotRow, [](const Settings& s) { return s.taskbarEnabled; });
@@ -1542,6 +1548,7 @@ namespace
         s.taskbarClockWeather = d.taskbarClockWeather;
         s.taskbarShotIsland = d.taskbarShotIsland;
         s.taskbarCopyIsland = d.taskbarCopyIsland;
+        s.taskbarCapsule = d.taskbarCapsule;
         s.taskbarCapsIsland = d.taskbarCapsIsland;
         s.taskbarColorIsland = d.taskbarColorIsland;
         s.taskbarShelf = d.taskbarShelf;

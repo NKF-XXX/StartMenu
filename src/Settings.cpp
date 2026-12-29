@@ -622,6 +622,7 @@ void Settings::load()
         taskbarClockWeather = o["taskbarClockWeather"].toBool(false);
         taskbarShotIsland = o["taskbarShotIsland"].toBool(true);
         taskbarCopyIsland = o["taskbarCopyIsland"].toBool(false);
+        taskbarCapsule = o["taskbarCapsule"].toBool(true);
         taskbarCapsIsland = o["taskbarCapsIsland"].toBool(false);
         taskbarColorIsland = o["taskbarColorIsland"].toBool(true);
         taskbarShelf = o["taskbarShelf"].toBool(true);
@@ -961,6 +962,8 @@ void Settings::save() const
         o["calendarLink"] = calendarLink;
     if (taskbarCopyIsland)
         o["taskbarCopyIsland"] = true;
+    if (!taskbarCapsule)
+        o["taskbarCapsule"] = false;
     if (taskbarCapsIsland)
         o["taskbarCapsIsland"] = true;
     if (!taskbarProgress)

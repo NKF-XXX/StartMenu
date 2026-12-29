@@ -3115,5 +3115,8 @@
 "3113": "Bilder (*.png *.jpg *.jpeg *.ico *.gif *.webp *.bmp)",
 "3114": "Feedback, Fehler oder Idee…",
 "3115": "Feedback, Fehler oder Idee",
-"3116": "Ein kurzes Formular im Browser, ohne Anmeldung. Mitgesendet werden nur Programmversion und Menüstil."
+"3116": "Ein kurzes Formular im Browser, ohne Anmeldung. Mitgesendet werden nur Programmversion und Menüstil.",
+"3117": "Kapsel",
+"3118": "Eine Insel für alles, was passiert: Lautstärke, Musik, Timer, Screenshot, Kopfhörer. Sie passt ihre Größe selbst an, die Nachbarn bleiben stehen. Musik erscheint hier, wenn „Player“ nicht auf der Taskleiste liegt. Fehlt der Platz, zeigt eine Karte über der Leiste das Ereignis.",
+"3119": "kapsel insel ereignisse lautstärke musik timer karte dynamisch"
 }

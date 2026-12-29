@@ -111,7 +111,7 @@ QString claudeKey(const ClaudeSessions::Session& s) { return QStringLiteral("cla
 
 bool TaskbarWindow::loadWanted() const { return m_wait.loadState > 0 && Settings::get().taskbarDownloads && overlaysAllowed(); }
 bool TaskbarWindow::waitWanted() const { return !m_wait.items.isEmpty() && Settings::get().taskbarWait && overlaysAllowed(); }
-bool TaskbarWindow::edgeLabelWanted() const { return m_wait.labelOn && (Settings::get().taskbarEdge || m_wait.timersAsked) && overlaysAllowed() && !hasWidget(QStringLiteral("timer")); }
+bool TaskbarWindow::edgeLabelWanted() const { return m_wait.labelOn && (Settings::get().taskbarEdge || m_wait.timersAsked) && overlaysAllowed() && !hasWidget(QStringLiteral("timer")) && !capsuleTimers(); }
 
 bool TaskbarWindow::hovered(const char* id) const
 {
@@ -1164,7 +1164,18 @@ void TaskbarWindow::fillTempMenu(PanelMenu& m, const QString& id)
                 pollSound();
                 close();
             });
-        add(TXT("Убрать"), close);
+        else if (e.kind == 8 && m_media)
+        {
+            if (m_state.canPrev)
+                add(TXT("Предыдущий трек"), [this] { if (m_media) m_media->command(Media::Command::Previous); });
+            add(m_state.playing ? TXT("Пауза") : TXT("Играть"), [this] { togglePlayPause(); });
+            if (m_state.canNext)
+                add(TXT("Следующий трек"), [this] { if (m_media) m_media->command(Media::Command::Next); });
+            if (!m_state.playerApp.isEmpty())
+                add(TXT("Открыть программу"), [this] { openPlayerApp(); });
+        }
+        if (!capsuleIsBase(e.kind))
+            add(TXT("Убрать"), close);
     }
     else if (id == QLatin1String(RenderId))
     {
@@ -1236,6 +1247,7 @@ QString TaskbarWindow::tempTip(const Hit& h) const
         case 3: return TXT("Цвет") + nl + TXT("Нажмите: RGB для Unreal");
         case 4: return m_evt.title + nl + m_evt.sub + nl + TXT("Нажмите, чтобы переключить звук сюда");
         case 5: return m_evt.title + nl + m_evt.sub + nl + TXT("Нажмите, чтобы убрать");
+        case 8: return m_evt.title + nl + m_evt.sub;
         default: return {};
         }
     }
@@ -1308,7 +1320,8 @@ void TaskbarWindow::syncEdge()
         finishTimers();
     bool gone = false;
     QList<std::pair<TimerFile::Run, QRectF>> ended;
-    QRectF label = shownRect(own ? "timer" : EdgeId);
+    const QString host = timerHost();
+    QRectF label = host == QLatin1String("~event") && m_evt.kind != 9 ? QRectF() : shownRect(host.toLatin1().constData());
     if (own)
         label.setLeft(qMin(label.left() + CellW, label.right()));
     if (label.width() < 8)
@@ -1343,6 +1356,7 @@ void TaskbarWindow::syncEdge()
             waitRelayout(more);
         else if (!u.hold)
             relayout();
+        syncCapsule();
         updateEdge();
         feedTimers();
     }
@@ -1371,7 +1385,7 @@ void TaskbarWindow::syncEdge()
     if (!m_fullscreen)
         u.labelSec = sec;
     if (timer && !m_fullscreen && (ticked || over || !runs))
-        updateItem(own ? QStringLiteral("timer") : QLatin1String(EdgeId));
+        updateItem(host);
     if (over)
         updateEdge();
     else if (runs && lines)
@@ -1446,12 +1460,13 @@ void TaskbarWindow::dismissTimer(const QString& key)
 
 bool TaskbarWindow::isTimers(int item) const
 {
-    return item >= 0 && item < m_items.size() && (m_items[item].widgetId == QLatin1String(EdgeId) || m_items[item].widgetId == QLatin1String("timer"));
+    return item >= 0 && item < m_items.size() && (m_items[item].widgetId == QLatin1String(EdgeId) || m_items[item].widgetId == QLatin1String("timer")
+                                                              || (m_items[item].widgetId == QLatin1String("~event") && m_evt.kind == 9));
 }
 
 QRectF TaskbarWindow::timerArea(int item, const QRectF& cell) const
 {
-    if (m_items[item].widgetId == QLatin1String(EdgeId))
+    if (m_items[item].widgetId != QLatin1String("timer"))
         return cell;
     return cell.width() > CellW + 8 && m_wait.labelOn ? TaskbarSide::within(cell, cell.adjusted(CellW, 0, 0, 0)) : QRectF();
 }
@@ -1519,7 +1534,7 @@ void TaskbarWindow::openTimers(int item, const QString& tune)
     connect(fly, &TimerFlyout::launched, this, [this](const QRect& ring, const QColor& color) {
         if (!canAnimate() || !overlaysAllowed())
             return;
-        const QString to = hasWidget(QStringLiteral("timer")) ? QStringLiteral("timer") : QString::fromLatin1(EdgeId);
+        const QString to = timerHost();
         const auto aim = [this, before = keysOf(m_wait.timers)] {
             for (const TimerFile::Run& r : std::as_const(m_wait.timers))
                 if (!before.contains(r.key))
@@ -1626,7 +1641,7 @@ void TaskbarWindow::flyMore(const QRectF& from, const QSet<QString>& before)
     for (const TimerFile::Run& r : std::as_const(m_wait.timers))
         if (!before.contains(r.key))
         {
-            const QString key = r.key, to = hasWidget(QStringLiteral("timer")) ? QStringLiteral("timer") : QString::fromLatin1(EdgeId);
+            const QString key = r.key, to = timerHost();
             if (!spot(to).isEmpty())
                 fly({.from = from, .to = to, .aim = [this, key] { return timerSpot(key).center(); }, .color = timerColor(r.color), .fold = 140, .ms = 400});
             return;
