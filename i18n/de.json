@@ -3122,5 +3122,10 @@
 "3120": "Dunkler, als der Monitor kann",
 "3121": "Abdunkelung ausschalten",
 "3122": "Abdunkelung",
-"3123": "Mittelklick schaltet die Abdunkelung aus"
+"3123": "Mittelklick schaltet die Abdunkelung aus",
+"3124": "Verlauf bei den Anzeigen",
+"3125": "Eine Linie der letzten halben Minute statt des Balkens, bei Monitor und Internetgeschwindigkeit. Ausschalten bringt Balken und Einheiten zurück.",
+"3126": "graph linie verlauf prozessor grafikkarte speicher netzwerk geschwindigkeit monitor balken",
+"3127": "Verlauf statt Balken",
+"3128": "Verlauf unter den Zahlen"
 }

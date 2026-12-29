@@ -623,6 +623,7 @@ void Settings::load()
         taskbarShotIsland = o["taskbarShotIsland"].toBool(true);
         taskbarCopyIsland = o["taskbarCopyIsland"].toBool(false);
         taskbarCapsule = o["taskbarCapsule"].toBool(true);
+        taskbarGraphs = o["taskbarGraphs"].toBool(true);
         taskbarCapsIsland = o["taskbarCapsIsland"].toBool(false);
         taskbarColorIsland = o["taskbarColorIsland"].toBool(true);
         taskbarShelf = o["taskbarShelf"].toBool(true);
@@ -964,6 +965,8 @@ void Settings::save() const
         o["taskbarCopyIsland"] = true;
     if (!taskbarCapsule)
         o["taskbarCapsule"] = false;
+    if (!taskbarGraphs)
+        o["taskbarGraphs"] = false;
     if (taskbarCapsIsland)
         o["taskbarCapsIsland"] = true;
     if (!taskbarProgress)

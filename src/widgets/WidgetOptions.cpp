@@ -77,8 +77,12 @@ QList<Option> optionsOf(const QString& id, bool panel)
         QList<Option> out{part(TXT("ЦП"), 1), part(TXT("ОЗУ"), 2), part(TXT("Видеокарта"), 4), part(TXT("Видеопамять"), 16), part(TXT("Диск C"), 8)};
         if (!panel)   // на панели строки сети у «Монитора» нет
             out.append(flag(TXT("Сеть"), &Settings::sysmonNet));
+        else
+            out.append(flag(TXT("График вместо полоски"), &Settings::taskbarGraphs));
         return out;
     }
+    if (id == QLatin1String("netspeed"))
+        return {flag(TXT("График под числами"), &Settings::taskbarGraphs)};
     if (id == QLatin1String("claudelimits") || id == QLatin1String("ailimits"))
     {
         constexpr auto part = &bit<&Settings::limitsServices, &Settings::limitsMask>;
@@ -209,7 +213,7 @@ QStringList WidgetOptions::selfTest()
     }
     {
         QMenu m;
-        check(add(m, QStringLiteral("sysmon"), true) && m.actions().size() == 5, "на панели сети в списке нет");
+        check(add(m, QStringLiteral("sysmon"), true) && m.actions().size() == 6, "на панели вместо сети — график");
         QMenu none;
         check(!add(none, QStringLiteral("recent")) && none.isEmpty(), "у виджета без параметров лишних пунктов нет");
     }

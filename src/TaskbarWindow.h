@@ -2619,6 +2619,15 @@ private:
     struct BarTween { qreal from = 0, to = -1; qint64 t0 = 0; };
     mutable QHash<QString, BarTween> m_bars;
     QTimer* m_barTimer = nullptr;
+    // Графики у метров: новый замер въезжает справа за GraphMs, дальше линия стоит до следующего
+    static constexpr int GraphMs = 260;
+    static constexpr int GraphPoints = 30;     // секунд на графике
+    bool m_graphsWere = true;
+    QList<QPointF> m_netPast;                  // приём и отдача, байт/с; раз в секунду
+    qint64 m_statAt = -1, m_netAt = -1;        // когда пришёл последний замер, по m_clock
+    qreal graphShift(qint64 at) const;         // 1 → 0: насколько новый замер ещё не въехал
+    QList<qreal> graphPast(const QString& id, const State& s) const;   // последние значения метра, 0…100; пусто — графика у него нет
+    void graphKick(qint64* at);                // пришёл замер — начать въезд
     qreal barValue(const QString& key, int pct) const;  // показываемое заполнение полоски key для значения pct
     qreal m_ambVis = 0, m_ambLvl = 0;          // проявление 0…1 и сглаженный уровень звука
     qint64 m_ambLast = 0;

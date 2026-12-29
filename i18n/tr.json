@@ -3122,5 +3122,10 @@
 "3120": "Monitörün inebildiğinden daha karanlık",
 "3121": "Karartmayı kapat",
 "3122": "Karartma",
-"3123": "Orta tık karartmayı kapatır"
+"3123": "Orta tık karartmayı kapatır",
+"3124": "Göstergelerde grafik",
+"3125": "Monitör ve İnternet hızı öğelerinde çubuk yerine son yarım dakikanın çizgisi. Çubuğu ve hız birimlerini geri getirmek için kapatın.",
+"3126": "grafik çizgi geçmiş işlemci ekran kartı bellek ağ hız monitör çubuk",
+"3127": "Çubuk yerine grafik",
+"3128": "Sayıların altında grafik"
 }

@@ -3369,6 +3369,7 @@ int main(int argc, char* argv[])
             // --sysmon N / --limits N: маски «Монитора» (1 ЦП, 2 ОЗУ, 4 ГП, 8 диск) и «Лимитов ИИ» (1 Claude, 2 ChatGPT)
             if (const int sm = static_cast<int>(a.indexOf(QStringLiteral("--sysmon"))); sm >= 0 && sm + 1 < a.size())
                 s.sysmonMetrics = Settings::sysmonMask(a[sm + 1].toInt());
+            s.taskbarGraphs = !a.contains(QStringLiteral("--nographs"));
             if (const int lm = static_cast<int>(a.indexOf(QStringLiteral("--limits"))); lm >= 0 && lm + 1 < a.size())
                 s.limitsServices = Settings::limitsMask(a[lm + 1].toInt());
             if (a.contains(QStringLiteral("--edges"))) // как у владельца: плеер слева, система и лимиты у правого края (группы edge 1 и 2)

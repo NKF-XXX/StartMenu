@@ -3122,5 +3122,10 @@
 "3120": "Mais escuro do que o monitor permite",
 "3121": "Desativar o escurecimento",
 "3122": "Escurecimento",
-"3123": "Clique do meio: desativar o escurecimento"
+"3123": "Clique do meio: desativar o escurecimento",
+"3124": "Gráficos nos medidores",
+"3125": "Uma linha do último meio minuto em vez da barra, no Monitor e na Velocidade da Internet. Desative para voltar à barra e às unidades.",
+"3126": "gráfico linha histórico processador placa de vídeo memória rede velocidade monitor barra",
+"3127": "Gráfico em vez da barra",
+"3128": "Gráfico abaixo dos números"
 }

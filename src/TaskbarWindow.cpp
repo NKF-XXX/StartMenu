@@ -1068,6 +1068,39 @@ namespace
         }
     }
 
+    // Линия замеров: последний — у правого края, при shift > 0 ещё за ним. Кривая идёт через середины отрезков и выше настоящих значений не вылезает
+    void drawGraph(QPainter& p, const QRectF& r, const QList<qreal>& v, qreal top, qreal shift, int points, const QColor& color, bool second = false)
+    {
+        if (v.size() < 2 || top <= 0)
+            return;
+        const qreal dx = r.width() / (points - 1), x0 = r.right() + shift * dx - (v.size() - 1) * dx;
+        const auto at = [&](qsizetype k) { return QPointF(x0 + k * dx, r.bottom() - 0.5 - TaskbarAnim::clamp01(v[k] / top) * (r.height() - 1.5)); };
+        QPainterPath line(at(0));
+        for (qsizetype k = 1; k < v.size(); ++k)
+            line.quadTo(at(k - 1), (at(k - 1) + at(k)) / 2);
+        line.lineTo(at(v.size() - 1));
+        p.save();
+        p.setClipRect(r.adjusted(0, -1, 0, 0.5), Qt::IntersectClip);
+        p.setRenderHint(QPainter::Antialiasing);
+        QColor c = color;
+        if (!second)
+        {
+            QPainterPath area = line;
+            area.lineTo(at(v.size() - 1).x(), r.bottom() + 1);
+            area.lineTo(x0, r.bottom() + 1);
+            c.setAlphaF(color.alphaF() * 0.12);
+            p.fillPath(area, c);
+            c = color;
+        }
+        QPen pen(c, second ? 1 : 1.3, Qt::SolidLine, Qt::FlatCap, Qt::RoundJoin);
+        if (second)
+            pen.setDashPattern({2, 2});
+        p.setPen(pen);
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(line);
+        p.restore();
+    }
+
     // Мелкий второй текст на острове (дата, «5ч»): остров светлее окна меню — и текст светлее, чтобы контраст остался ≥ 4,5:1
     QColor islandMeta() { return Theme::Light ? Theme::metaText() : TaskbarAnim::lerpColor(Theme::metaText(), Theme::TextColor.color(), 0.35); }
     // Примерный цвет самого острова: просвет вокруг черты перечёркнутого микрофона
@@ -2114,12 +2147,20 @@ TaskbarWindow::TaskbarWindow(bool preview)
     m_barTimer->setInterval(16);
     connect(m_barTimer, &QTimer::timeout, this, [this] {
         const qint64 now = m_clock.elapsed();
-        bool busy = false, apps = false, meters = false;
+        bool busy = false, apps = false, meters = false, net = false;
         const qint64 snd = now - m_sndShownAt; // линия громкости: перерисовываем на появлении и уходе, цифру — ниже
         const bool sndOn = snd < LevelMs + LevelOutMs + 48;
         if (sndOn && (snd < LevelInMs + 48 || snd > LevelMs - 48))
             updateItem(QStringLiteral("sound"));
         busy = sndOn;
+        if (Settings::get().taskbarGraphs) // график: въезд нового замера
+        {
+            meters = m_statAt >= 0 && now - m_statAt < GraphMs + 48;
+            net = m_netAt >= 0 && now - m_netAt < GraphMs + 48;
+            if (net)
+                updateItem(QStringLiteral("netspeed"));
+            busy = busy || meters || net;
+        }
         for (auto it = m_bars.cbegin(); it != m_bars.cend(); ++it)
         {
             const bool on = now - it->t0 < BarMs + 48; // с запасом: последний кадр рисует конечное значение
@@ -2137,7 +2178,7 @@ TaskbarWindow::TaskbarWindow(bool preview)
             updateProgress();
             updateApp(m_lvlKey);
         }
-        if (meters || (!apps && !sndOn))
+        if (meters || (!apps && !sndOn && !net))
         {
             updateItem(QStringLiteral("sysmon"));
             updateItem(QStringLiteral("ailimits"));
@@ -2441,6 +2482,8 @@ void TaskbarWindow::reloadSettings()
     refreshLook();
     backChanged();
     const Settings& s = Settings::get();
+    if (std::exchange(m_graphsWere, s.taskbarGraphs) != s.taskbarGraphs) // шаг замеров другой — прежние точки не сюда
+        m_statPast.clear();
     if (s.taskbarTrayOpen == 1 && !m_preview)
         setTrayExpanded(false);
     if (sideWas != TaskbarSide::where)
@@ -8538,6 +8581,42 @@ void TaskbarWindow::paintEvent(QPaintEvent* e)
     }
 }
 
+qreal TaskbarWindow::graphShift(qint64 at) const
+{
+    if (at < 0 || m_preview || !canAnimate())
+        return 0;
+    return 1 - TaskbarAnim::easeOutCubic(TaskbarAnim::clamp01(static_cast<qreal>(m_clock.elapsed() - at) / GraphMs));
+}
+
+void TaskbarWindow::graphKick(qint64* at)
+{
+    *at = m_clock.isValid() ? m_clock.elapsed() : -1;
+    if (canAnimate() && m_barTimer && !m_barTimer->isActive())
+        m_barTimer->start();
+}
+
+QList<qreal> TaskbarWindow::graphPast(const QString& id, const State& s) const
+{
+    const int k = static_cast<int>(QStringList{QStringLiteral("cpu"), QStringLiteral("ram"), QStringLiteral("gpu"), QStringLiteral("vram")}.indexOf(id));
+    if (k < 0 || !Settings::get().taskbarGraphs) // диск за полминуты не меняется — у него остаётся полоска
+        return {};
+    QList<qreal> out;
+    if (m_preview) // макет: спокойная выдуманная линия, последняя точка — число макета
+    {
+        const qreal now = k == 0 ? s.cpu : k == 1 ? s.ram : k == 2 ? s.gpu : s.vramTotal > 0 ? 100 * s.vramUsed / s.vramTotal : 0;
+        const qreal amp = k == 1 || k == 3 ? 0.03 : 0.45;
+        for (int i = GraphPoints; i >= 0; --i)
+            out.append(now * (1 + amp * (std::sin(i * 0.7 + k) * 0.6 + std::sin(i * 1.9 + 2 * k) * 0.4) * std::min(1.0, i / 3.0)));
+        return out;
+    }
+    for (qsizetype i = std::max<qsizetype>(0, m_statPast.size() - GraphPoints - 2); i < m_statPast.size(); ++i)
+    {
+        const auto& x = m_statPast[i];
+        out.append(k == 0 ? x.cpu : k == 1 ? x.ram : k == 2 ? x.gpu : x.vram);
+    }
+    return out;
+}
+
 qreal TaskbarWindow::barValue(const QString& key, int pct) const
 {
     if (pct < 0 || m_preview || !canAnimate())
@@ -9188,9 +9267,54 @@ void TaskbarWindow::paintCell(QPainter& p, const State& s, const TaskbarItem& it
         const QString unit = QFontMetrics(uf).elidedText(TXT("Мбит/с"), Qt::ElideRight, qMax(0, int(r.width()) - numW - 18));
         const qreal all = 12 + numW + 4 + QFontMetrics(uf).horizontalAdvance(unit), x = r.center().x() - all / 2;
         const bool off = s.net == Net::None;
+        const bool graph = Settings::get().taskbarGraphs && !off && r.width() >= 76; // числа в один ряд, под ними линия; единицы — в подсказке
         p.save();
+        if (graph)
+        {
+            const QRectF g(r.left() + 7, r.top() + 23, r.width() - 14, 13);
+            QList<qreal> in, out;
+            if (m_preview)
+                for (int i = GraphPoints; i >= 0; --i)
+                {
+                    in.append(s.netDown * (1 - 0.4 * std::abs(std::sin(i * 0.5) * std::sin(i * 1.3)) * std::min(1.0, i / 3.0)));
+                    out.append(s.netUp * (1.6 + 0.6 * std::sin(i * 0.9)));
+                }
+            for (const QPointF& v : m_netPast)
+            {
+                in.append(v.x());
+                out.append(v.y());
+            }
+            // Верх шкалы — самый большой из видимых замеров, но не меньше 1 Мбит/с; к новому верху шкала едет вместе с линией
+            const qreal shift = graphShift(m_netAt);
+            const auto peak = [&](qsizetype from, qsizetype to) {
+                qreal m = 125000;
+                for (qsizetype i = std::max<qsizetype>(0, from); i < to; ++i)
+                    m = std::max({m, in[i], out[i]});
+                return m;
+            };
+            const qsizetype n = in.size();
+            const qreal top = TaskbarAnim::lerp(peak(n - GraphPoints - 1, n), peak(n - GraphPoints - 2, n - 1), shift);
+            drawGraph(p, g, out, top, shift, GraphPoints, sub, true);
+            drawGraph(p, g, in, top, shift, GraphPoints, fg);
+        }
         for (int k = 0; k < 2; ++k)
         {
+            if (graph)
+            {
+                const qint64 v = k ? s.netUp : s.netDown;
+                const QString t = v < 0 ? QStringLiteral("–") : SysControl::megabits(v);
+                const qreal tw = QFontMetricsF(nf).horizontalAdvance(t), left = k ? r.right() - 7 - tw - 11 : r.left() + 7;
+                const QPointF c(left + 3.5, r.top() + 13);
+                const int d = k ? -1 : 1;
+                p.setBrush(Qt::NoBrush);
+                p.setPen(QPen(sub, 1.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+                p.drawLine(c - QPointF(0, 3.5), c + QPointF(0, 3.5));
+                p.drawPolyline(QPolygonF{c + QPointF(-2.5, 1.0 * d), c + QPointF(0, 3.5 * d), c + QPointF(2.5, 1.0 * d)});
+                p.setFont(nf);
+                p.setPen(k ? sub : fg);
+                p.drawText(QRectF(left + 11, r.top() + 5, tw + 4, 16), Qt::AlignLeft | Qt::AlignVCenter, t);
+                continue;
+            }
             const QRectF line(x, r.center().y() - 15 + k * 15, all, 15);
             const QPointF c(line.left() + 4, line.center().y());
             const int d = k ? -1 : 1;
@@ -10157,7 +10281,10 @@ void TaskbarWindow::paintMeter(QPainter& p, const State& s, const QRectF& r, int
         p.setFont(numFont(13));
         p.setPen(pct >= VramPct ? Theme::Signal.color() : (pct >= 0 ? fg : sub));
         p.drawText(line, Qt::AlignRight | Qt::AlignVCenter, value);
-        drawBar(p, QRectF(line.left(), r.top() + 29, line.width(), 4), barValue(id, pct), pct >= VramPct ? Theme::Signal.color() : neutralFill(), trackColor(sub), m_look.barRound);
+        if (const QList<qreal> past = graphPast(id, s); !past.isEmpty())
+            drawGraph(p, QRectF(line.left(), r.top() + 23, line.width(), 13), past, 100, graphShift(m_statAt), GraphPoints, pct >= VramPct ? Theme::Signal.color() : neutralFill());
+        else
+            drawBar(p, QRectF(line.left(), r.top() + 29, line.width(), 4), barValue(id, pct), pct >= VramPct ? Theme::Signal.color() : neutralFill(), trackColor(sub), m_look.barRound);
         return;
     }
     if (id == QLatin1String("cpu"))
@@ -10223,7 +10350,10 @@ void TaskbarWindow::paintMeter(QPainter& p, const State& s, const QRectF& r, int
     p.setFont(numFont(13));
     p.setPen(valColor);
     p.drawText(line, Qt::AlignRight | Qt::AlignVCenter, value);
-    drawBar(p, QRectF(x, r.top() + 29, w, 4), barValue(id, pct), barColor(pct), trackColor(sub), m_look.barRound);
+    if (const QList<qreal> past = graphPast(id, s); !past.isEmpty())
+        drawGraph(p, QRectF(x, r.top() + 23, w, 13), past, 100, graphShift(m_statAt), GraphPoints, barColor(pct));
+    else
+        drawBar(p, QRectF(x, r.top() + 29, w, 4), barValue(id, pct), barColor(pct), trackColor(sub), m_look.barRound);
 }
 
 void TaskbarWindow::paintLimitSign(QPainter& p, const QPointF& lc, qreal logo, bool chatgpt) const
@@ -11376,6 +11506,16 @@ void TaskbarWindow::pollNetRate()
         return;
     const bool wide = std::any_of(m_items.cbegin(), m_items.cend(), [](const TaskbarItem& i) { return i.widgetId == QLatin1String("netspeed") || (i.widgetId == QLatin1String("net") && i.span >= 2); });
     const SysControl::NetRate r = wide && m_state.net != Net::None ? m_netMeter.sample() : SysControl::NetRate{};
+    if (!Settings::get().taskbarGraphs || !hasWidget(QStringLiteral("netspeed")) || m_state.net == Net::None)
+        m_netPast.clear();
+    else if (r.down >= 0 && !m_fullscreen) // в игре график стоит
+    {
+        m_netPast.append(QPointF(r.down, std::max(0.0, r.up)));
+        if (m_netPast.size() > GraphPoints + 2)
+            m_netPast.removeFirst();
+        graphKick(&m_netAt);
+        updateItem(QStringLiteral("netspeed"));
+    }
     if (r.down == m_state.netDown && r.up == m_state.netUp)
         return;
     m_state.netDown = r.down;
@@ -11517,6 +11657,9 @@ void TaskbarWindow::syncStats()
     }
 }
 
+// Секунд между замерами, когда панель на виду
+static int statPeriod() { return Settings::get().taskbarGraphs ? 1 : 2; }
+
 void TaskbarWindow::tickStats()
 {
     if (!m_stats)
@@ -11536,11 +11679,15 @@ void TaskbarWindow::tickStats()
         const double all = m_stats->diskTotal(), video = m_stats->vramTotal();
         m_statPast.append({double(m_state.cpu), double(m_state.ram), double(std::max(0, m_state.gpu)), video > 0 ? 100 * std::max(0.0, m_stats->vramUsed()) / video : 0,
                            all > 0 ? 100 * (1 - m_stats->diskFree() / all) : 0, std::max(0.0, m_stats->netDown()), std::max(0.0, m_stats->netUp())});
-        if (m_statPast.size() > 30)
+        while (m_statPast.size() > 60 / statPeriod())
             m_statPast.removeFirst();
+        if (Settings::get().taskbarGraphs)
+            graphKick(&m_statAt);
     }
-    if (m_statsTimer && m_statsTimer->interval() != 2000)
-        m_statsTimer->setInterval(2000); // первый замер был «быстрым» — ЦП считается по разнице двух замеров
+    // График — раз в секунду, полоска — раз в две; в игре тоже реже
+    const int every = m_fullscreen ? 2000 : statPeriod() * 1000;
+    if (m_statsTimer && m_statsTimer->interval() != every)
+        m_statsTimer->setInterval(every); // первый замер был «быстрым» — ЦП считается по разнице двух замеров
     updateItem(QStringLiteral("sysmon"));
     if (ctxVramWanted())
         updateItem(QStringLiteral("~appvram"));
@@ -15564,6 +15711,30 @@ void TaskbarWindow::selfTestApps(QStringList& bad)
     WindowReveal::selfTest(check);
     check(PanelKeys::pickWindow(3, 1, 2, 0) == 1 && PanelKeys::pickWindow(3, -1, 2, 0) == 2 && PanelKeys::pickWindow(3, -1, -1, 1) == 1
               && PanelKeys::pickWindow(3, -1, -1, -1) == 0 && PanelKeys::pickWindow(3, -1, 7, -1) == 0 && PanelKeys::pickWindow(0, -1, -1, -1) < 0, "Win+цифры: какое окно группы");
+    {
+        // График метра: не вылезает из своего места, последний замер — у правого края, большее значение — выше
+        const auto shot = [](const QList<qreal>& v, qreal shift) {
+            QImage im(60, 30, QImage::Format_ARGB32_Premultiplied);
+            im.fill(Qt::transparent);
+            QPainter gp(&im);
+            drawGraph(gp, QRectF(10, 8, 40, 13), v, 100, shift, 5, Qt::white);
+            return im;
+        };
+        const auto line = [](const QImage& im, int x) { // верхняя яркая точка столбца
+            for (int y = 0; y < im.height(); ++y)
+                if (qAlpha(im.pixel(x, y)) > 110)
+                    return y;
+            return -1;
+        };
+        const QImage up = shot({0, 0, 0, 0, 100, 100}, 0), over = shot({500, 500, 500, 500, 500, 500, 500}, 0.5);
+        bool inside = true;
+        for (int y = 0; y < 30; ++y)
+            for (int x = 0; x < 60; ++x)
+                inside = inside && (qAlpha(over.pixel(x, y)) == 0 || (x >= 10 && x < 50 && y >= 7 && y <= 21));
+        check(inside, "график не выходит за своё место");
+        check(line(up, 48) >= 7 && line(up, 48) <= 10 && line(up, 12) >= 18, "график: новое справа, большее выше");
+        check(line(shot({50}, 0), 30) < 0, "график: по одному замеру линии нет");
+    }
     check(overlayStyle(WS_EX_LAYERED | WS_EX_TRANSPARENT) && overlayStyle(WS_EX_NOACTIVATE) && !overlayStyle(0) && !overlayStyle(WS_EX_TOPMOST) && !overlayStyle(WS_EX_LAYERED),
           "полный экран: прозрачное окно поверх — не игра");
     const QList<int> nums = numberedApps();
@@ -20852,7 +21023,7 @@ void TaskbarWindow::openMonitor(int item, const QString& part)
     }
     hideTip();
     auto* fly = new MonitorFlyout(flyLook(), page);
-    fly->seed(m_statPast, 2);   // панель мерит раз в 2 с
+    fly->seed(m_statPast, statPeriod());
     if (m_renderOn && m_render.phase == RenderWatch::Phase::Running)
         fly->setRenderStart(m_render.job.start);
     fly->setTrigger(id, isl);
@@ -21099,6 +21270,11 @@ bool TaskbarWindow::kindMenu(PanelMenu& m, int item)
         link(TXT("Параметры Wi-Fi"), QStringLiteral("ms-settings:network-wifi"));
         link(TXT("Режим полёта"), QStringLiteral("ms-settings:network-airplanemode"));
         control(TXT("Центр управления сетями"), L"/name Microsoft.NetworkAndSharingCenter");
+        if (id == QLatin1String("netspeed"))
+        {
+            m.addSeparator();
+            WidgetOptions::add(m, id, true);
+        }
     }
     else if (id == QLatin1String("sound"))
     {

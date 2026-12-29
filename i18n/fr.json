@@ -3122,5 +3122,10 @@
 "3120": "Plus sombre que ne le permet l’écran",
 "3121": "Désactiver l’assombrissement",
 "3122": "Assombrissement",
-"3123": "Clic central : désactiver l’assombrissement"
+"3123": "Clic central : désactiver l’assombrissement",
+"3124": "Graphiques des indicateurs",
+"3125": "Une courbe de la dernière demi-minute à la place de la barre, pour Moniteur et Débit Internet. Désactivez pour retrouver la barre et les unités.",
+"3126": "graphique courbe historique processeur carte graphique mémoire réseau débit moniteur barre",
+"3127": "Graphique au lieu de la barre",
+"3128": "Graphique sous les chiffres"
 }

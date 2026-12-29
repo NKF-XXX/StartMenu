@@ -3122,5 +3122,10 @@
 "3120": "Más oscuro de lo que permite el monitor",
 "3121": "Desactivar el oscurecimiento",
 "3122": "Oscurecimiento",
-"3123": "Clic central: desactivar el oscurecimiento"
+"3123": "Clic central: desactivar el oscurecimiento",
+"3124": "Gráficos en los medidores",
+"3125": "Una línea del último medio minuto en lugar de la barra, en Monitor y Velocidad de Internet. Desactívalo para recuperar la barra y las unidades.",
+"3126": "gráfico línea historial procesador gráfica memoria red velocidad monitor barra",
+"3127": "Gráfico en vez de barra",
+"3128": "Gráfico bajo los números"
 }

@@ -3122,5 +3122,10 @@
 "3120": "Più scuro di quanto consenta il monitor",
 "3121": "Disattiva oscuramento",
 "3122": "Oscuramento",
-"3123": "Clic centrale: disattiva oscuramento"
+"3123": "Clic centrale: disattiva oscuramento",
+"3124": "Grafici sugli indicatori",
+"3125": "Una linea dell’ultimo mezzo minuto al posto della barra, in Monitor e Velocità Internet. Disattiva per riavere la barra e le unità.",
+"3126": "grafico linea cronologia processore scheda video memoria rete velocità monitor barra",
+"3127": "Grafico al posto della barra",
+"3128": "Grafico sotto i numeri"
 }

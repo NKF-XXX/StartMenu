@@ -223,6 +223,9 @@ namespace
             {QStringLiteral("taskbar.focusMin"), TXT("«Без лишнего»: сколько минут"),
              TXT("Средний клик по часам прячет всё, кроме программ и часов. Часы показывают, сколько осталось; повторный клик возвращает панель. Уведомления Windows это не отключает."),
              TXT("фокус помодоро таймер спрятать острова часы средний клик минуты сосредоточиться")},
+            {QStringLiteral("taskbar.graphs"), TXT("Графики у метров"),
+             TXT("Линия за последние полминуты вместо полоски: у «Монитора» и «Скорости интернета». Выключите, чтобы вернуть полоску и единицы скорости."),
+             TXT("график линия история процессор видеокарта память сеть скорость монитор полоска")},
             {QStringLiteral("taskbar.capsule"), TXT("Капсула"),
              TXT("Один остров для всего, что происходит: громкость, музыка, таймер, снимок экрана, наушники. Он сам меняет размер, соседи стоят на месте. Музыка появляется здесь, если на панели нет «Плеера». Нет места — событие покажет карточка сверху."),
              TXT("капсула остров событий громкость музыка таймер карточка динамический")},
@@ -1242,6 +1245,10 @@ namespace
                 s.taskbarItemsSet = false;
             });
 
+        SettingRow* graphsRow = items->addRow(idx["taskbar.graphs"]);
+        ctx.bindToggle(graphsRow, &Settings::taskbarGraphs);
+        ctx.enableWhen(graphsRow, [](const Settings& s) { return s.taskbarEnabled; });
+
         // ---- Свои островки ----
         SettingRow* mineRow = mine->addRow(idx["taskbar.islands"]);
         ctx.bindToggle(mineRow, &Settings::taskbarIslands);
@@ -1549,6 +1556,7 @@ namespace
         s.taskbarShotIsland = d.taskbarShotIsland;
         s.taskbarCopyIsland = d.taskbarCopyIsland;
         s.taskbarCapsule = d.taskbarCapsule;
+        s.taskbarGraphs = d.taskbarGraphs;
         s.taskbarCapsIsland = d.taskbarCapsIsland;
         s.taskbarColorIsland = d.taskbarColorIsland;
         s.taskbarShelf = d.taskbarShelf;

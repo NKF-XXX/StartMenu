@@ -3122,5 +3122,10 @@
 "3120": "Darker than the monitor can go",
 "3121": "Turn off dimming",
 "3122": "Dimming",
-"3123": "Middle-click to turn off dimming"
+"3123": "Middle-click to turn off dimming",
+"3124": "Graphs on meters",
+"3125": "A line for the last half minute instead of the bar, in Monitor and Internet speed. Turn it off to get the bar and the speed units back.",
+"3126": "graph line history cpu gpu memory network speed monitor bar",
+"3127": "Graph instead of bar",
+"3128": "Graph below the numbers"
 }
