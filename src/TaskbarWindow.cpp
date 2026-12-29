@@ -1812,6 +1812,9 @@ struct TaskbarHooks
             {
                 w->updateFullscreenState();
                 w->forgetFolded();
+                if (w->m_fullscreen) // Win+D: рабочий стол поднимается чуть позже, чем становится активным
+                    for (const int ms : {200, 700})
+                        QTimer::singleShot(ms, w, &TaskbarWindow::updateFullscreenState);
             }
             w->scheduleScan();
         }, Qt::QueuedConnection);
@@ -12835,6 +12838,14 @@ namespace
         EnumWindows([](HWND h, LPARAM lp) -> BOOL {
             auto* c = reinterpret_cast<Ctx*>(lp);
             RECT r = {};
+            // Окна идут сверху вниз. Win+D поднимает рабочий стол над игрой, а сама игра не сворачивается: то, что под столом, не в счёт
+            if (IsWindowVisible(h) && GetWindowRect(h, &r) && QRect(r.left, r.top, r.right - r.left, r.bottom - r.top).contains(c->screen))
+            {
+                wchar_t desk[16] = {};
+                GetClassNameW(h, desk, 16);
+                if (wcscmp(desk, L"Progman") == 0 || wcscmp(desk, L"WorkerW") == 0)
+                    return FALSE;
+            }
             if (!IsWindowVisible(h) || IsIconic(h) || !GetWindowRect(h, &r) || !WinShell::coversScreen(QRect(r.left, r.top, r.right - r.left, r.bottom - r.top), c->screen)
                 || overlayStyle(GetWindowLongPtrW(h, GWL_EXSTYLE)))
                 return TRUE;
