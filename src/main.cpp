@@ -4067,12 +4067,16 @@ int main(int argc, char* argv[])
             Settings& s = Settings::get();
             Demo::enable();
             s = Settings();
+            Lang::load(s.language);
             s.theme = a.contains(QStringLiteral("--light")) ? 1 : 0;
             s.apply();
-            const QList<Lyrics::Line> song = Lyrics::parse(QStringLiteral("[00:06.00]<00:06.00>Город <00:06.60>гаснет <00:07.30>за <00:07.60>стеклом<00:08.50>\n[00:10.00]И никто не спросит, где мы были до утра и сколько лет\n[00:15.00]\n[00:20.00]Это бьётся тишина"), 40000);
+            const bool en = Lang::current() == QLatin1String("en");
+            const int zoom = std::max(1, qEnvironmentVariableIntValue("SM_SHOT_DPR"));
+            const QList<Lyrics::Line> song = Lyrics::parse(en ? QStringLiteral("[00:06.00]<00:06.00>City <00:06.60>lights <00:07.30>are <00:07.60>fading<00:08.50>\n[00:10.00]And nobody asks us where we stayed until the morning\n[00:15.00]\n[00:20.00]Only silence beating") : QStringLiteral("[00:06.00]<00:06.00>Город <00:06.60>гаснет <00:07.30>за <00:07.60>стеклом<00:08.50>\n[00:10.00]И никто не спросит, где мы были до утра и сколько лет\n[00:15.00]\n[00:20.00]Это бьётся тишина"), 40000);
             const QList<QPair<int, int>> shots{{0, 120}, {0, 1500}, {5900, 200}, {5900, 1400}, {9400, 700}, {9400, 2600}, {14500, 1500}, {21000, 1200}}; // с какого места песни и сколько прожить
-            QImage sheet(560, int(shots.size()) * 110, QImage::Format_ARGB32_Premultiplied);
-            sheet.fill(s.theme == 1 ? QColor(0xB8, 0xC8, 0xD4) : QColor(0x2E, 0x4C, 0x5E));
+            QImage sheet(QSize(560, int(shots.size()) * 110) * zoom, QImage::Format_ARGB32_Premultiplied);
+            sheet.setDevicePixelRatio(zoom);
+            sheet.fill(qEnvironmentVariableIsSet("SM_SHOT_CLEAR") ? QColor(Qt::transparent) : s.theme == 1 ? QColor(0xB8, 0xC8, 0xD4) : QColor(0x2E, 0x4C, 0x5E));
             QPainter p(&sheet);
             for (int k = 0; k < shots.size(); ++k)
             {
@@ -4086,8 +4090,8 @@ int main(int argc, char* argv[])
                 now.music = QRect(400, 1000, 260, 44);
                 now.bar = QRect(0, 1000, 1920, 50);
                 now.wholeLine = a.contains(QStringLiteral("--line"));
-                const QImage img = pane.shot(now, shots[k].second, 1);
-                p.drawImage(280 - img.width() / 2, k * 110 + 100 - img.height(), img);
+                const QImage img = pane.shot(now, shots[k].second, zoom);
+                p.drawImage(280 - img.width() / zoom / 2, k * 110 + 100 - img.height() / zoom, img);
             }
             p.end();
             return sheet.save(QString::fromLocal8Bit(argv[i + 1])) ? 0 : 1;

@@ -102,6 +102,8 @@ QString resolve(const QString& setting)
                 return true;
         return false;
     };
+    if (const QString shot = qEnvironmentVariable("SM_SHOT_LANG"); known(shot)) // служебное: язык снимков
+        return shot;
     if (setting != QStringLiteral("auto") && known(setting))
         return setting;
     // Язык интерфейса Windows: «ru-RU» → «ru». Белорусский и казахский интерфейс чаще читают по-русски.
