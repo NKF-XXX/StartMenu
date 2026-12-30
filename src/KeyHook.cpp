@@ -380,7 +380,8 @@ namespace
                 // скоростях. Нажатие Win глотаем; если, пока она зажата, нажали другую клавишу (Win+E, Win+Shift+S…),
                 // сами передаём системе «Win нажата» и эту клавишу — сочетание работает как обычно.
                 if (isWin && (down || up))
-                    logAsync(QStringLiteral("диагностика: Win %1 перехвачена хуком").arg(down ? QStringLiteral("вниз") : QStringLiteral("вверх")));
+                    logAsync(QStringLiteral("диагностика: Win %1 перехвачена хуком%2").arg(down ? QStringLiteral("вниз") : QStringLiteral("вверх"),
+                                 up && g_winDown && g_combo ? QStringLiteral(" (было сочетание, меню не открываю)") : QString()));
                 if (isWin && down)
                 {
                     if (!g_winDown || GetTickCount() - g_winDownTick > 10000)

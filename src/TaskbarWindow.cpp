@@ -1916,6 +1916,7 @@ TaskbarWindow::TaskbarWindow(bool preview)
         const HWND self = reinterpret_cast<HWND>(internalWinId());
         if (!self || m_preview)
             return;
+        guardSelf(m_edgeTick % 20 == 19);
         pollFileDrag();
         if ((m_under.isEmpty() || (m_underFresh > 0 && m_edgeTick >= m_underFresh)) && Settings::liveWallpaper && m_edgeTick >= 3) // сразу после запуска, не через две секунды
             seeUnder();
@@ -21460,9 +21461,9 @@ bool TaskbarWindow::kindMenu(PanelMenu& m, int item)
         if (!m_state.playerApp.isEmpty())
             connect(m.addAction(TXT("Открыть программу")), &QAction::triggered, this, [this] { openPlayerApp(); });
         m.addSeparator();
+        WidgetOptions::add(m, id, true); // последней — галочка «Текст песни над панелью», её подробности сразу под ней
         if (m_lyrics)
             addLyricsMenu(*m.addMenu(TXT("Текст песни")));
-        WidgetOptions::add(m, id, true);
     }
     return !m.isEmpty();
 }
@@ -23110,6 +23111,13 @@ bool TaskbarWindow::nativeEvent(const QByteArray& eventType, void* message, qint
         if (!m_appDrag.key.isEmpty() && WinShell::mouseButtonDown() && (msg->message == WM_CANCELMODE || reinterpret_cast<HWND>(msg->lParam) != msg->hwnd))
             QTimer::singleShot(0, this, &TaskbarWindow::appDragCancel);
         break;
+    case WM_SIZE:
+        if (msg->wParam == SIZE_MINIMIZED)
+            QTimer::singleShot(0, this, [this] { guardFolded(); });
+        break;
+    case WM_CLOSE: // чужое «закрыть»: процесс остался бы жить без панели. Сами закрываемся через quit()
+        *result = 0;
+        return true;
     case WM_MOUSEACTIVATE:
         *result = MA_NOACTIVATE; // клик по панели не отнимает фокус у окна, в котором человек работает
         return true;

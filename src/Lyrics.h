@@ -42,6 +42,7 @@ public:
     void setTrack(const QString& title, const QString& artist, qint64 durMs); // тот же трек — ничего не делает
     void clear();
     const QList<Line>& lines() const { return m_lines; }
+    bool none() const { return m_lines.isEmpty() && m_song.at > 0 && m_song.found.isEmpty(); } // искали, текста нет
     int shift() const { return m_song.shift; }             // мс: на сколько текст идёт раньше
     void addShift(int ms);
     void nextVariant();                                    // «это не та песня»: следующий найденный текст, в конце — без текста

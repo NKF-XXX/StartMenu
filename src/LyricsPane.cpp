@@ -17,6 +17,7 @@ namespace
 {
 constexpr double Small = 0.72, RowH = 24, DotGap = 18;
 constexpr int Gap = 10, Side = 19, IntroMs = 4000, PauseMs = 4000, LeaveMs = 900, EndMs = 3500;
+constexpr double NoteMs = 2500;
 
 double clamp01(double v) { return std::clamp(v, 0.0, 1.0); }
 }
@@ -197,11 +198,24 @@ void LyricsPane::setTrack(const QString& title, const QString& artist, bool intr
     m_title = title;
     m_artist = artist;
     m_lines.clear();
+    m_note.clear();
     m_intro = intro ? IntroMs : 0;
     for (LineView& l : m_views)       // ключи строк у новой песни те же самые — прежние больше не находим
         if (!l.leaving)
             l.key = Hidden;
     m_shown = Hidden - 1;             // разложить заново
+}
+
+// Текста нет: говорим об этом под названием, иначе панелька показывается и молча уходит
+void LyricsPane::setNote(const QString& note)
+{
+    if (note == m_note)
+        return;
+    m_note = note;
+    if (!note.isEmpty() && m_intro > 0)
+        m_intro = std::max(m_intro, NoteMs);
+    if (m_shown == Title)
+        m_shown = Hidden - 1; // разложить заново
 }
 
 void LyricsPane::setLines(const QList<Lyrics::Line>& lines)
@@ -246,8 +260,9 @@ void LyricsPane::lay(int key)
         int nextKey = Artist;
         if (title)
         {
-            next = plain(m_artist);
+            next = plain(m_note.isEmpty() ? m_artist : m_note);
             hasNext = !next.isEmpty();
+            nextKey = m_note.isEmpty() ? Artist : Note;
         }
         else if (key + 1 < m_lines.size() && !m_lines[key + 1].text.isEmpty())
         {
@@ -268,7 +283,7 @@ void LyricsPane::lay(int key)
         keep << key;
         if (hasNext)
         {
-            place(view(nextKey, next, (title ? m_artist : m_lines[nextKey].text).isRightToLeft()), n, 10 - h + m.h + 4, Small, false, 60);
+            place(view(nextKey, next, (!title ? m_lines[nextKey].text : m_note.isEmpty() ? m_artist : m_note).isRightToLeft()), n, 10 - h + m.h + 4, Small, false, 60);
             keep << nextKey;
         }
         m_w.to = w + 2 * Side;

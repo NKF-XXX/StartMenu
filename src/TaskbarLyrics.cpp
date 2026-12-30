@@ -72,6 +72,7 @@ void TaskbarWindow::syncLyrics()
     {
         m_lyrPane->setTrack(s.title, s.artist, s.playing); // раньше загрузки: строки из кэша приходят сразу
         m_lyrics->setTrack(s.title, s.artist, s.durMs);
+        m_lyrPane->setNote(m_lyrics->none() ? TXT("Текст не найден") : QString());
     }
     LyricsPane::Now now;
     const QRect music = musicRect();

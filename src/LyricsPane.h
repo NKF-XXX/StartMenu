@@ -34,6 +34,7 @@ public:
     void setTextFont(QFont f);        // шрифт панели; размер свой
     void setTrack(const QString& title, const QString& artist, bool intro); // intro — коротко показать название
     void setLines(const QList<Lyrics::Line>& lines);
+    void setNote(const QString& note); // вместо исполнителя под названием
     void sync(const Now& now);
     static QStringList selfTest();
     void vanish();                    // сразу, без движения
@@ -94,13 +95,13 @@ private:
     void moveWindow();
     double maxWidth() const;
 
-    static constexpr int Hidden = -100, Title = -1, Artist = -2;
+    static constexpr int Hidden = -100, Title = -1, Artist = -2, Note = -3;
 
     QFont m_font;
     Now m_now;
     QElapsedTimer m_clock;            // от последнего sync: позиция досчитывается
     double m_sim = -1;                // снимок: своё время, мс
-    QString m_title, m_artist;
+    QString m_title, m_artist, m_note;
     double m_intro = 0;               // мс, сколько ещё показывать название
     QList<Lyrics::Line> m_lines;
     int m_shown = Hidden;

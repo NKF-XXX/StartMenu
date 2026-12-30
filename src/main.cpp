@@ -92,6 +92,7 @@
 #include "widgets/TimerWidget.h"
 #include "Theme.h"
 #include "WhatsNew.h"
+#include "WindowGuard.h"
 #include "SearchExtras.h"
 #include "FileSearch.h"
 #include "AdminHook.h"
@@ -206,6 +207,7 @@ namespace
         app.setApplicationName("StartMenu");
         QApplication::setStyle(QStringLiteral("Fusion"));
         app.setWindowIcon(AppIcon::icon()); // своя иконка у всех окон (настройки, диалоги)
+        WindowGuard::install();
     }
 
     // ---------- процесс окна меню ----------
@@ -764,6 +766,16 @@ namespace
             }
         }
 
+        // Раз в 3 с: завис, а не упал — выхода процесса не будет, поэтому снимаем сами, дальше как после падения
+        void checkHung()
+        {
+            if (!m_hang.tick(running() && WindowGuard::processHung(GetProcessId(m_process)), qint64(GetTickCount64())))
+                return;
+            m_hang = {};
+            WinShell::log(QStringLiteral("меню не отвечает — перезапускаю"));
+            TerminateProcess(m_process, 1);
+        }
+
         void closeMenu()
         {
             if (running())
@@ -796,6 +808,7 @@ namespace
         HANDLE m_quitEvent = nullptr;
         bool m_isStandby = false;
         int m_failures = 0;
+        WindowGuard::HangCount m_hang;
         HANDLE m_closeEvent = nullptr;
         QWinEventNotifier* m_exitNotifier = nullptr;
         QElapsedTimer m_closeAsked;
@@ -853,6 +866,16 @@ namespace
                     });
                 }
             }
+        }
+
+        // Раз в 3 с: завис, а не упал — выхода процесса не будет, поэтому снимаем сами, дальше как после падения
+        void checkHung()
+        {
+            if (!m_hang.tick(running() && WindowGuard::processHung(GetProcessId(m_process)), qint64(GetTickCount64())))
+                return;
+            m_hang = {};
+            WinShell::log(QStringLiteral("панель не отвечает — перезапускаю"));
+            TerminateProcess(m_process, 1);
         }
 
         // Выход трея: просим панель закрыться, ждём чуть-чуть, родную панель возвращаем в любом случае
@@ -946,6 +969,7 @@ namespace
         QWinEventNotifier* m_exitNotifier = nullptr;
         bool m_wanted = false;
         int m_failures = 0;
+        WindowGuard::HangCount m_hang;
     };
 
     // Панели других мониторов: по процессу на монитор. Отключили монитор — процесс закрывается, вернули — запускается снова
@@ -969,6 +993,11 @@ namespace
                         m_panels.emplace(name, std::make_unique<TaskbarProcess>(name));
             for (auto& [name, panel] : m_panels)
                 panel->apply();
+        }
+        void checkHung()
+        {
+            for (auto& [name, panel] : m_panels)
+                panel->checkHung();
         }
         void shutdown()
         {
@@ -1271,7 +1300,10 @@ namespace
         QString otherRunning = KeyHook::otherStartMenu();
         int watchdogTicks = 0;
         QObject::connect(&watchdog, &QTimer::timeout, &app, [&tray, &warnedOther, &otherRunning, &watchdogTicks, helperPing,
-                                                             &helperAlive, &helperMisses, &reapplyHook] {
+                                                             &helperAlive, &helperMisses, &reapplyHook, &menu, &taskbar, &morePanels] {
+            menu.checkHung();
+            taskbar.checkHung();
+            morePanels.checkHung();
             // Помощник пингует раз в 2 с, мы смотрим раз в 3 с: два пропуска подряд — помощника нет
             const bool pinged = WaitForSingleObject(helperPing, 0) == WAIT_OBJECT_0;
             helperMisses = pinged ? 0 : helperMisses + 1;

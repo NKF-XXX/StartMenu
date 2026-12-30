@@ -9,6 +9,7 @@
 #include "TaskbarModel.h"
 #include "TaskbarPreview.h"
 #include "Theme.h"
+#include "WindowGuard.h"
 
 #include <windows.h>
 
@@ -155,6 +156,8 @@ void TaskbarWindow::selfTestHide(QStringList& bad)
         if (!ok)
             bad << QStringLiteral("автоскрытие: ") + QString::fromUtf8(what);
     };
+    if (const int step = WindowGuard::selfTest())
+        bad << QStringLiteral("панель сворачивается чужой программой: проверка %1").arg(step);
     PanelHide::State s;
     Input in;
     in.covered = true;

@@ -2577,6 +2577,11 @@ private:
     TaskbarLook flyLook() const;       // вид окошек над панелью: фон меню
     quint32 m_shellPid = 0;
     int m_edgeTick = 0, m_edgeLost = 0;
+    void guardSelf(bool full);          // TaskbarGuard.cpp: чужая программа свернула, спрятала или сдвинула панель
+    void guardFolded();
+    void guardSay(const QString& what);
+    int m_guardOff = 0;
+    qint64 m_guardSaid = -1;
     bool m_appBar = false;
     bool m_fullscreen = false;
     bool m_abnFull = false;                    // Windows сообщила AppBar о полном экране (верит и прозрачным окнам)

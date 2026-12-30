@@ -109,6 +109,8 @@ void TaskbarGlass::follow(HWND panel)
         RECT want = pc.r, now = {};
         OffsetRect(&want, p.left, p.top);
         GetWindowRect(w.h, &now);
+        if (IsIconic(w.h))
+            ShowWindow(w.h, SW_SHOWNOACTIVATE);
         const bool shown = IsWindowVisible(w.h);
         if (!shown || !EqualRect(&want, &now) || GetWindow(above, GW_HWNDNEXT) != w.h)
         {

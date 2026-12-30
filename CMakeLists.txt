@@ -180,6 +180,7 @@ add_executable(StartMenu WIN32
     src/PanelRoll.h     src/PanelRoll.cpp       # панель: перекат цифр громкости и таймеров
     src/TaskbarShelf.cpp                        # полка на панели и перетаскивание файлов над панелью
     src/PanelHide.h     src/TaskbarHide.cpp     # панель: автоскрытие
+    src/WindowGuard.h   src/WindowGuard.cpp   src/TaskbarGuard.cpp # панель и меню не сворачиваются чужими программами, зависшие перезапускаются
     src/TaskbarSide.h                            # панель столбиком: перевод координат
     src/TaskbarOrder.h  src/TaskbarRow.cpp      # панель: перестановка значков мышью и закрепление броском
     src/GroupStack.h    src/GroupStack.cpp      # группа меню на панели: чтение items.json, значок 2×2
