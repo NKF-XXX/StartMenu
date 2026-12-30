@@ -199,7 +199,7 @@ input[type=checkbox] { accent-color: var(--main); width: 1.0625rem; height: 1.06
 [data-look=islands].scrolled .bar { background: var(--bg); border-top: 1px solid var(--line); height: calc(var(--barh) + 1.25rem); }
 .isle > button, .isle > a { min-height: 2.125rem; display: inline-flex; align-items: center; gap: 0.5rem; border-radius: 0.375rem; padding: 0 0.4375rem; margin: 0 -0.3125rem; text-decoration: none; }
 .isle > button:hover, .isle > a:hover { background: var(--main); color: var(--onmain); }
-.isle > .play { background: var(--main); color: var(--onmain); width: 2rem; min-height: 2rem; justify-content: center; margin: 0; padding: 0; border-radius: 0.4375rem; }
+.isle > .play { background: var(--main); color: var(--onmain); width: 2rem; flex: none; min-height: 2rem; justify-content: center; margin: 0; padding: 0; border-radius: 0.4375rem; }
 .isle > .play:hover { opacity: .85; }
 .isle b { font-weight: 600; }
 .nav .get { display: none; } .scrolled .nav .get { display: inline-flex; background: var(--main); color: var(--onmain); padding: 0 .75rem; margin-left: .25rem; }
