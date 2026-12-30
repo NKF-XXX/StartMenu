@@ -28,6 +28,7 @@ Requests that happen only after the user turns on or uses the feature:
 - **Installing an update:** the installer is downloaded from GitHub.
 - **Pinned websites:** the icon is downloaded from the website itself.
 - **Weather and city search:** the city name or its coordinates are sent to `open-meteo.com`.
+- **Lyrics above the taskbar** (off by default): the title, artist and length of the song that is playing are sent to `lrclib.net`.
 - **Linked calendar:** the calendar file is requested from the address the user entered.
 - **AI limits:** after a separate confirmation, the sign-in token of Claude Code or Codex already stored on this computer is sent to its own service only (`api.anthropic.com` or `chatgpt.com`) to read the remaining limits.
 

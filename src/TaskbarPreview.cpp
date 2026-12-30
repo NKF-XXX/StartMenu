@@ -25,6 +25,9 @@
 #include <QToolTip>
 #include <QVariantAnimation>
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
 
 #include <windows.h>
 #include <dwmapi.h>
@@ -525,17 +528,45 @@ static void dropOldSnaps()
     Q_UNUSED(once);
 }
 
-static void storeSnap(quintptr hwnd, const QPixmap& full)
+static void storeSnap(quintptr hwnd, const QImage& shot)
 {
     QHash<quintptr, QPixmap>& cache = snapCache();
     if (cache.size() >= 40) // окон, которых уже нет, не держим
         cache.removeIf([](const auto& it) { return !IsWindow(reinterpret_cast<HWND>(it.key())); });
-    cache.insert(hwnd, full.scaledToWidth(qMin(full.width(), 640), Qt::SmoothTransformation));
+    cache.insert(hwnd, QPixmap::fromImage(shot));
 }
 
-static QPixmap loadSnap(quintptr hwnd) { return snapCache().value(hwnd); }
+// Готовые кадры из фонового потока ждут здесь; забирает их поток окна
+struct SnapInbox
+{
+    std::mutex mutex;
+    QList<std::pair<quintptr, QImage>> ready;
+    std::atomic<bool> busy{false};
+};
+static SnapInbox& snapInbox()
+{
+    static auto* box = new SnapInbox; // не удаляем: поток может пережить выход из программы
+    return *box;
+}
 
-static QPixmap grabIconic(HWND src)
+static void takeSnaps()
+{
+    QList<std::pair<quintptr, QImage>> ready;
+    {
+        const std::lock_guard lock(snapInbox().mutex);
+        ready.swap(snapInbox().ready);
+    }
+    for (const auto& [hwnd, img] : std::as_const(ready))
+        storeSnap(hwnd, img);
+}
+
+static QPixmap loadSnap(quintptr hwnd)
+{
+    takeSnaps();
+    return snapCache().value(hwnd);
+}
+
+static QImage grabWindow(HWND src)
 {
     WINDOWPLACEMENT wp{};
     wp.length = sizeof(wp);
@@ -555,10 +586,10 @@ static QPixmap grabIconic(HWND src)
     PatBlt(dc, 0, 0, w, h, BLACKNESS);
     const BOOL ok = PrintWindow(src, dc, 0x2); // PW_RENDERFULLCONTENT
     SelectObject(dc, old);
-    QPixmap out;
-    if (ok)
+    QImage out;
+    if (ok && !IsIconic(src)) // свернули, пока снимали, — кадр негодный
     {
-        QImage img = QImage::fromHBITMAP(bmp);
+        const QImage img = QImage::fromHBITMAP(bmp);
         // Чёрный кадр = окно ничего не отдало
         int total = 0, lit = 0;
         for (int y = 0; y < img.height(); y += qMax(1, img.height() / 24))
@@ -569,7 +600,7 @@ static QPixmap grabIconic(HWND src)
                     ++lit;
             }
         if (total > 0 && lit * 100 / total >= 8)
-            out = QPixmap::fromImage(img);
+            out = img.scaledToWidth(qMin(img.width(), 640), Qt::SmoothTransformation);
     }
     DeleteObject(bmp);
     DeleteDC(dc);
@@ -584,13 +615,24 @@ void TaskbarPreview::remember(quintptr hwnd, int everyMs)
     const HWND src = toHwnd(hwnd);
     if (!src || !IsWindow(src) || !IsWindowVisible(src) || IsIconic(src) || IsHungAppWindow(src)) // зависшее окно подвесило бы и панель
         return;
+    takeSnaps();
     const qint64 now = GetTickCount64();
     if (now - last.value(hwnd, 0) < everyMs)
         return;
+    // Снимок ждёт чужое окно по 50–250 мс: в потоке панели на это время замирал бы текст песни
+    if (snapInbox().busy.exchange(true))
+        return; // занят прошлым — спросят ещё раз
     last.insert(hwnd, now);
-    const QPixmap pm = grabIconic(src);
-    if (!pm.isNull())
-        storeSnap(hwnd, pm);
+    std::thread([hwnd, src] {
+        const QImage img = grabWindow(src);
+        SnapInbox& box = snapInbox();
+        if (!img.isNull())
+        {
+            const std::lock_guard lock(box.mutex);
+            box.ready.append({hwnd, img});
+        }
+        box.busy = false;
+    }).detach();
 }
 
 void TaskbarPreview::applyThumb(Card& c, bool force)
@@ -616,11 +658,7 @@ void TaskbarPreview::applyThumb(Card& c, bool force)
     {
         c.snapTried = true;
         if (!IsIconic(src)) // окно видно — запоминаем кадр на случай, если его потом свернут
-        {
-            const QPixmap pm = grabIconic(src);
-            if (!pm.isNull())
-                storeSnap(c.e.hwnd, pm);
-        }
+            remember(c.e.hwnd, 0);
         else
             c.snap = loadSnap(c.e.hwnd);
         update();

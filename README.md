@@ -127,6 +127,7 @@ No telemetry, no accounts, no ads. These are all the requests StartMenu makes it
 |---|---|---|
 | Update check, on by default, at most every 30 minutes | `api.github.com` | A request for the list of releases. Can be turned off in settings |
 | Installing an update | GitHub | A request for the installer |
+| You turn on lyrics above the taskbar | `lrclib.net` | Title, artist and length of the song that is playing |
 | You pin a website | That website | A request for its icon |
 | You turn on weather or search for a city | `open-meteo.com` | The city name or its coordinates |
 | You link a calendar | The address you entered | A request for the calendar file |

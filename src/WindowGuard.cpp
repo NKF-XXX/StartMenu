@@ -96,15 +96,17 @@ namespace WindowGuard
             // Ключ нужен: запуск без ключей при живой программе открывает меню, а следят двое
             QTimer::singleShot(500, qApp, [] { WinShell::startSelf(QStringLiteral("--restarted")); });
         });
-        auto* tick = new QTimer(qApp);
-        QObject::connect(tick, &QTimer::timeout, qApp, [host, pid, count = HangCount{}]() mutable {
-            if (WaitForSingleObject(host, 0) != WAIT_TIMEOUT || !count.tick(processHung(pid), qint64(GetTickCount64())))
-                return;
-            count = {};
-            WinShell::log(QStringLiteral("главный процесс не отвечает — перезапускаю"));
-            TerminateProcess(host, 0xC0000194u); // как сбой: дальше сработает слежение выше
-        });
-        tick->start(3000);
+        // В своём потоке: занятый главный процесс отвечает не сразу, а панель в это время замирала бы посреди движения
+        std::thread([host, pid] {
+            HangCount count;
+            while (WaitForSingleObject(host, 3000) == WAIT_TIMEOUT)
+                if (count.tick(processHung(pid), qint64(GetTickCount64())))
+                {
+                    WinShell::log(QStringLiteral("главный процесс не отвечает — перезапускаю"));
+                    TerminateProcess(host, 0xC0000194u); // как сбой: дальше сработает слежение выше
+                    return;
+                }
+        }).detach();
     }
 
     int selfTest()

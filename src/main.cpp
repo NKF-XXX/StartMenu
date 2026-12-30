@@ -444,6 +444,9 @@ namespace
             QElapsedTimer one;
             one.start();
             const bool r = QApplication::notify(o, e);
+            if (one.elapsed() >= 12) // задержка дольше кадра: видна глазом
+                if (QFile f(m_file); f.open(QIODevice::Append))
+                    f.write(QStringLiteral("долго %1 мс  %2\n").arg(one.elapsed()).arg(key).toUtf8());
             auto& [n, ns] = m_sum[key];
             ++n;
             ns += one.nsecsElapsed(); // вложенные события входят и во внешнее
@@ -480,6 +483,7 @@ namespace
         PerfApp app(argc, argv);
         app.setQuitOnLastWindowClosed(false);
         setupApp(app);
+        const FrameClock frames; // текст песни и островки движутся в такт монитору
         Settings::panelProcess = Settings::secondPanel = true;
         PanelScreen::setDevice(device);
         Settings::liveWallpaper = WinShell::wallpaperMoves();
@@ -535,6 +539,7 @@ namespace
         PerfApp app(argc, argv);
         app.setQuitOnLastWindowClosed(false); // сама панель «последним окном» не считается: закрытое окно выбора файла завершало её
         setupApp(app);
+        const FrameClock frames; // текст песни и островки движутся в такт монитору
         Settings::panelProcess = true; // до load(): у панели может быть своя тема (taskbarTheme)
         Settings::liveWallpaper = WinShell::wallpaperMoves(); // до первого кадра: иначе цвет значков подбирается по неподвижной картинке Windows
         Settings::get().load();
