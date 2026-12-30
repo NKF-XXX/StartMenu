@@ -1,6 +1,11 @@
 #include "WindowGuard.h"
 
+#include "Shell.h"
+
+#include <QCoreApplication>
+#include <QTimer>
 #include <QWidget>
+#include <QWinEventNotifier>
 
 #include <thread>
 
@@ -63,8 +68,57 @@ namespace WindowGuard
         return ask.hung;
     }
 
+    bool crashed(quint32 code)
+    {
+        return (code & 0xF0000000u) == 0xC0000000u && code != 0xC000013Au /*Ctrl+C*/ && code != 0xC000026Bu && code != 0xC0000142u /*выход из Windows*/;
+    }
+
+    void watchHost(quint32 pid)
+    {
+        const HANDLE host = pid ? OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, pid) : nullptr;
+        if (!host)
+            return;
+        auto* gone = new QWinEventNotifier(host, qApp);
+        QObject::connect(gone, &QWinEventNotifier::activated, qApp, [gone, host] {
+            gone->setEnabled(false);
+            DWORD code = 0;
+            GetExitCodeProcess(host, &code);
+            if (!crashed(code))
+                return;
+            FILETIME made{}, died{}, a{}, b{};
+            const auto num = [](const FILETIME& t) { return quint64(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
+            if (GetProcessTimes(host, &made, &died, &a, &b) && num(died) - num(made) < 60ull * 10000000ull)
+            {
+                WinShell::log(QStringLiteral("главный процесс упал сразу после запуска (код %1) — больше не запускаю").arg(code, 0, 16));
+                return;
+            }
+            WinShell::log(QStringLiteral("главный процесс упал (код %1) — запускаю снова").arg(code, 0, 16));
+            // Ключ нужен: запуск без ключей при живой программе открывает меню, а следят двое
+            QTimer::singleShot(500, qApp, [] { WinShell::startSelf(QStringLiteral("--restarted")); });
+        });
+        auto* tick = new QTimer(qApp);
+        QObject::connect(tick, &QTimer::timeout, qApp, [host, pid, count = HangCount{}]() mutable {
+            if (WaitForSingleObject(host, 0) != WAIT_TIMEOUT || !count.tick(processHung(pid), qint64(GetTickCount64())))
+                return;
+            count = {};
+            WinShell::log(QStringLiteral("главный процесс не отвечает — перезапускаю"));
+            TerminateProcess(host, 0xC0000194u); // как сбой: дальше сработает слежение выше
+        });
+        tick->start(3000);
+    }
+
     int selfTest()
     {
+        if (!crashed(0xC0000005u) || !crashed(0xC0000409u) || crashed(0) || crashed(1) || crashed(0xFFFFFFFFu) || crashed(0xC000013Au) || crashed(0x40010004u))
+            return 7;
+        {
+            CrashCount a, b;
+            for (int i = 0; i < 4; ++i)
+                if (a.tick(1000000 + i * 10000) || b.tick(1000000 + i * 60000))
+                    return 8;
+            if (!a.tick(1040000) || b.tick(1240000) || b.tick(1300000))
+                return 8;
+        }
         if (!ours(WS_EX_TOOLWINDOW) || ours(0))
             return 1;
         install();

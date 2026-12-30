@@ -10,7 +10,24 @@ namespace WindowGuard
     void unfold(HWND h);            // вернуть свёрнутое: видимое — на место, спрятанное — снова спрятать
     void install();                 // один раз на процесс: окна разворачиваются сами
     bool processHung(quint32 pid);  // окна процесса не отвечают Windows
+    // Меню и панель следят за главным процессом: упал или завис — запускают новый. Закрыли его сами — не трогают
+    void watchHost(quint32 pid);
+    bool crashed(quint32 exitCode); // именно сбой, а не выход, «Снять задачу» или завершение работы Windows
     int selfTest();                 // 0 — в порядке, иначе номер проверки
+
+    // Падения по кругу: пять за три минуты — перезапускать дальше бесполезно
+    struct CrashCount
+    {
+        static constexpr int Limit = 5;
+        static constexpr qint64 WindowMs = 180000;
+        qint64 at[Limit] = {};
+        int n = 0;
+        bool tick(qint64 now)
+        {
+            at[n++ % Limit] = now;
+            return n >= Limit && now - at[n % Limit] <= WindowMs; // at[n % Limit] — самое старое из пяти
+        }
+    };
 
     // Зависание считаем по проверкам подряд: одна долгая операция — не повод перезапускать. После сна счёт с нуля
     struct HangCount

@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
 #include <QTimer>
 #include <QUrl>
@@ -371,6 +372,29 @@ QString cleanArtist(const QString& artist)
     return a.simplified();
 }
 
+bool sameSong(const QString& title, const QString& artist, const QString& title2, const QString& artist2, double offSec, const QString& plain, const QString& text2)
+{
+    if (offSec > 1.5 || cleanTitle(title).compare(cleanTitle(title2), Qt::CaseInsensitive) != 0)
+        return false;
+    const auto words = [](const QString& s) {
+        static const QRegularExpression stamp(QStringLiteral("\\[[^\\]]*\\]|<[^>]*>"));
+        static const QRegularExpression split(QStringLiteral("[^\\p{L}\\p{N}]+"), QRegularExpression::UseUnicodePropertiesOption);
+        QString t = s.toCaseFolded();
+        t.remove(stamp);
+        const QStringList l = t.split(split, Qt::SkipEmptyParts);
+        return QSet<QString>(l.cbegin(), l.cend());
+    };
+    if (const QSet<QString> a = words(plain); a.size() >= 10) // слова известны — сверяем по ним
+    {
+        QSet<QString> both = a;
+        both.intersect(words(text2));
+        return both.size() * 2 >= a.size();
+    }
+    // Иначе верим, только если имя написано другими буквами: у двух русских или двух английских имён это разные люди
+    const auto cyr = [](const QString& s) { return std::any_of(s.cbegin(), s.cend(), [](QChar c) { return c.script() == QChar::Script_Cyrillic; }); };
+    return cyr(artist) != cyr(artist2);
+}
+
 // Без исполнителя, короче 40 с или длиннее 15 мин — это ролик, подкаст или фильм: его название никуда не шлём
 bool wanted(const QString& title, const QString& artist, qint64 durMs)
 {
@@ -549,6 +573,31 @@ Loader::Answer Loader::ask(const QString& title, const QString& artist, qint64 d
         else if (!lrc.isEmpty() && off <= 3)
             fit.append({off, lrc});
     }
+    // Под нашим исполнителем времени нет: у сайта та же песня бывает записана под именем латиницей
+    if (fit.isEmpty())
+    {
+        QString plain;
+        for (const QJsonValue& v : QJsonDocument::fromJson(body).array())
+            if (plain.isEmpty() && std::abs(v[QStringLiteral("duration")].toDouble() - durMs / 1000.0) <= 3)
+                plain = v[QStringLiteral("plainLyrics")].toString();
+        QByteArray more;
+        int wait = 0;
+        const int again = httpGet(query("/api/search", {{QStringLiteral("track_name"), cleanTitle(title)}}), more, &wait);
+        if (again != 200 && again != 404) // не ответил — «текста нет» на неделю не запоминаем
+        {
+            out.ok = false;
+            out.waitSec = wait;
+            return out;
+        }
+        for (const QJsonValue& v : QJsonDocument::fromJson(more).array())
+        {
+            const QJsonObject o = v.toObject();
+            const QString lrc = o[QStringLiteral("syncedLyrics")].toString(), words = worded(o);
+            const double off = std::abs(o[QStringLiteral("duration")].toDouble() - durMs / 1000.0);
+            if (!lrc.isEmpty() && sameSong(title, artist, o[QStringLiteral("trackName")].toString(), o[QStringLiteral("artistName")].toString(), off, plain, lrc))
+                fit.append({words.isEmpty() ? off : off - 10, words.isEmpty() ? lrc : words});
+        }
+    }
     std::stable_sort(fit.begin(), fit.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (const auto& f : std::as_const(fit))
         if (!out.found.contains(f.second) && out.found.size() < MaxVariants)
@@ -586,6 +635,9 @@ bool Loader::load()
         m_song.searched = false;
         m_song.at = 0;
     }
+    // «Текста нет» запомнено до поиска по другому написанию имени — спросить ещё раз
+    if (o[QStringLiteral("v")].toInt() < 3 && m_song.found.isEmpty())
+        m_song.at = 0;
     return true;
 }
 
@@ -601,7 +653,7 @@ void Loader::save() const
     if (!f.open(QIODevice::WriteOnly))
         return;
     f.write(QJsonDocument(QJsonObject{{QStringLiteral("found"), QJsonArray::fromStringList(m_song.found)}, {QStringLiteral("pick"), m_song.pick}, {QStringLiteral("shift"), m_song.shift},
-                                      {QStringLiteral("at"), double(m_song.at)}, {QStringLiteral("searched"), m_song.searched}, {QStringLiteral("v"), 2}})
+                                      {QStringLiteral("at"), double(m_song.at)}, {QStringLiteral("searched"), m_song.searched}, {QStringLiteral("v"), 3}})
                 .toJson(QJsonDocument::Compact));
     f.commit();
     const QFileInfoList all = dir.entryInfoList({QStringLiteral("*.json")}, QDir::Files, QDir::Time);
@@ -616,6 +668,14 @@ QStringList selfTest()
         if (!ok)
             bad << QStringLiteral("текст песни: ") + QString::fromUtf8(what);
     };
+    {
+        const QString t = QStringLiteral("Бог войны"), ru = QStringLiteral("Хаски"), en = QStringLiteral("Husky");
+        const QString plain = QStringLiteral("раз два три четыре пять шесть семь восемь девять десять"), lrc = QStringLiteral("[00:01.00]Раз, два, три\n[00:02.00]четыре пять шесть");
+        check(sameSong(t, ru, t, en, 0.4, {}, lrc) && sameSong(t, ru, t, en, 0.4, plain, lrc), "имя латиницей — та же песня");
+        check(!sameSong(t, ru, t, QStringLiteral("Кто-то"), 0.4, {}, lrc) && !sameSong(t, ru, t, en, 5, {}, lrc)
+                  && !sameSong(t, ru, QStringLiteral("Другая"), en, 0, {}, lrc) && !sameSong(t, ru, t, en, 0, plain, QStringLiteral("[00:01.00]совсем не то")),
+              "чужая песня с тем же названием не берётся");
+    }
     const QList<Line> a = parse(QStringLiteral("[ar:Кто-то]\n[00:10.50]Раз два три\n[00:14.00]\n[00:20.00]Четыре\n[00:21]\n[00:22.5]Пять\n"), 60000);
     check(a.size() == 4 && a[0].at == 10500 && a[1].text.isEmpty() && a[2].text == QStringLiteral("Четыре") && a[3].at == 22500, "разбор строк, короткая пауза убрана");
     if (a.size() == 4)

@@ -29,6 +29,8 @@ QString fromLyricsfile(const QString& yaml);               // «lyricsfile» о�
 int lineAt(const QList<Line>& lines, qint64 pos);          // -1 — первая строка ещё не началась
 QString cleanTitle(const QString& title);                  // без «(Official Video)», «- Remastered 2011»
 QString cleanArtist(const QString& artist);                // без « - Topic», «VEVO»
+// Та же песня под другим написанием исполнителя («Хаски» — «Husky»). plain — текст без времени, найденный под нашим исполнителем
+bool sameSong(const QString& title, const QString& artist, const QString& title2, const QString& artist2, double offSec, const QString& plain, const QString& text2);
 bool wanted(const QString& title, const QString& artist, qint64 durMs); // похоже на песню — можно спрашивать
 QString folder();                                          // своя папка с .lrc
 QStringList selfTest();

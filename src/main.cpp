@@ -137,6 +137,7 @@
 #include "TrayHost.h"
 #include "TaskList.h"
 #include "Notifications.h"
+#include <exception>
 #include <thread>
 #include "TrayActions.h"
 #include "Welcome.h"
@@ -208,6 +209,14 @@ namespace
         QApplication::setStyle(QStringLiteral("Fusion"));
         app.setWindowIcon(AppIcon::icon()); // своя иконка у всех окон (настройки, диалоги)
         WindowGuard::install();
+    }
+
+    // Кто нас запустил: --host <номер процесса>
+    quint32 hostArg()
+    {
+        const QStringList args = QCoreApplication::arguments();
+        const int i = int(args.indexOf(QStringLiteral("--host")));
+        return i > 0 && i + 1 < args.size() ? args[i + 1].toUInt() : 0;
     }
 
     // ---------- процесс окна меню ----------
@@ -299,6 +308,7 @@ namespace
         if (standby)
         {
             window->prepareHidden();
+            WindowGuard::watchHost(hostArg());
             if (Settings::get().reserveMemory)
             {
                 // Всё нужное для показа уже в памяти — запрещаем Windows её выгружать.
@@ -538,6 +548,7 @@ namespace
 
         TaskbarWindow window;
         window.show();
+        WindowGuard::watchHost(hostArg());
 
         HANDLE startEvent = CreateEventW(nullptr, FALSE, FALSE, kTaskbarStartEvent);
         QObject::connect(&window, &TaskbarWindow::startRequested, &app, [startEvent] {
@@ -726,7 +737,7 @@ namespace
             m_isStandby = standby;
 
             const std::wstring exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
-            std::wstring cmd = L"\"" + exe + (standby ? L"\" --menu --standby" : L"\" --menu");
+            std::wstring cmd = L"\"" + exe + (standby ? L"\" --menu --standby --host " + std::to_wstring(GetCurrentProcessId()) : L"\" --menu");
             STARTUPINFOW si = {};
             si.cb = sizeof(si);
             si.dwFlags = STARTF_FORCEOFFFEEDBACK; // без «крутящегося» курсора: у меню наготове окна нет
@@ -752,7 +763,7 @@ namespace
                     m_failures = (code != 0 && lived < 5000) ? m_failures + 1 : 0;
                     if (code != 0 && lived < 5000 && !m_isStandby)
                         KeyHook::instance().menuStartFailed(); // меню, запущенное нажатием, упало: Win не должна «глохнуть»
-                    if (m_failures >= 3)
+                    if (m_failures >= 3 || (code != 0 && m_crashes.tick(qint64(GetTickCount64()))))
                     {
                         WinShell::log(QStringLiteral("меню наготове падает при запуске — перезапуск остановлен"));
                         m_standbyEnabled = false;
@@ -809,6 +820,7 @@ namespace
         bool m_isStandby = false;
         int m_failures = 0;
         WindowGuard::HangCount m_hang;
+        WindowGuard::CrashCount m_crashes;
         HANDLE m_closeEvent = nullptr;
         QWinEventNotifier* m_exitNotifier = nullptr;
         QElapsedTimer m_closeAsked;
@@ -845,8 +857,11 @@ namespace
         {
             if (Settings::get().taskbarEnabled && (m_screen.isEmpty() || Settings::get().taskbarScreens != 0))
             {
-                if (!m_wanted)
-                    m_failures = 0; // человек включил заново — даём новые попытки
+                if (!m_wanted) // человек включил заново — даём новые попытки
+                {
+                    m_failures = 0;
+                    m_crashes = {};
+                }
                 m_wanted = true;
                 if (!running())
                     spawn();
@@ -919,7 +934,9 @@ namespace
                 ResetEvent(m_quitEvent);
             const std::wstring exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString();
             std::wstring cmd = L"\"" + exe + L"\" --taskbar";
-            if (!m_screen.isEmpty())
+            if (m_screen.isEmpty()) // за главным следит одна панель и меню «наготове»
+                cmd += L" --host " + std::to_wstring(GetCurrentProcessId());
+            else
                 cmd += L" --screen \"" + m_screen.toStdWString() + L"\"";
             STARTUPINFOW si = {};
             si.cb = sizeof(si);
@@ -944,7 +961,7 @@ namespace
                 m_failures = (code != 0 && lived < 5000) ? m_failures + 1 : 0;
                 if (!m_wanted)
                     return;
-                if (m_failures >= 3)
+                if (m_failures >= 3 || (code != 0 && m_crashes.tick(qint64(GetTickCount64()))))
                 {
                     WinShell::log(QStringLiteral("панель задач падает при запуске — перезапуск остановлен"));
                     m_wanted = false;
@@ -970,6 +987,7 @@ namespace
         bool m_wanted = false;
         int m_failures = 0;
         WindowGuard::HangCount m_hang;
+        WindowGuard::CrashCount m_crashes;
     };
 
     // Панели других мониторов: по процессу на монитор. Отключили монитор — процесс закрывается, вернули — запускается снова
@@ -1453,6 +1471,8 @@ static LONG WINAPI writeCrash(EXCEPTION_POINTERS* ep)
 static void installCrashLog()
 {
     SetUnhandledExceptionFilter(writeCrash);
+    // Непойманное исключение C++ фильтр обходит: место сбоя не записалось бы
+    std::set_terminate([] { RaiseException(0xC0000602u, EXCEPTION_NONCONTINUABLE, 0, nullptr); });
     QDir dir(qEnvironmentVariable("LOCALAPPDATA") + QStringLiteral("/StartMenu/crash"));
     const QStringList old = dir.entryList({QStringLiteral("*.dmp")}, QDir::Files, QDir::Name);
     for (int i = 0; i + 5 < old.size(); ++i)
