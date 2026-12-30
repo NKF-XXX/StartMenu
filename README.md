@@ -15,7 +15,7 @@ A tile Start menu and a taskbar of your own for Windows 11. Free and open source
 
 </div>
 
-<img src="docs/images/2.0/hero_en.webp" width="100%" alt="StartMenu: the four squares of the logo become the tiles of the menu, then the player, widgets, the taskbar windows, islands being switched on and dragged, a timer and the styles">
+<img src="docs/images/2.0/hero_en.webp" width="100%" alt="StartMenu: the four squares of the logo become the tiles of the menu, then song lyrics light up word by word above the player, short-lived islands come and go on the taskbar, and the weather opens hour by hour">
 
 <sub>Built from the <a href="https://nkf-xxx.github.io/StartMenu/">live model on the site</a>, with made-up apps and data. The real program is below.</sub>
 
