@@ -121,7 +121,7 @@ namespace RenderWatch
             m_doneAt = at;
         }
         else if (msg.contains(QLatin1String("PIE Ended while Movie Pipeline was still active")))
-            m_bad = true;
+            m_bad = m_bad || !m_doneAt; // после «completed» эта строка есть и у удачного рендера; при отмене она стоит раньше
         else if (msg.startsWith(QLatin1String("Error:")))
             m_err = true;
     }
@@ -961,6 +961,9 @@ namespace RenderWatch
         check(ue({start, job1, last, comp, job2, last, graph, fin}).first.end == End::Done, "UE: очередь готова");
         u = ue({start, job1, last, comp, job2, comp, fin});
         check(u.first.ready && u.first.end == End::Failed, "UE: второе задание отменили");
+        const QString pie = c + QStringLiteral("PIE Ended while Movie Pipeline was still active. Stalling to do full shutdown.");
+        check(ue({start, job1, last, comp, pie, job2, last, comp, pie, fin}).first.end == End::Done, "UE: просмотр закрылся после рендера — это не отмена");
+        check(ue({start, job1, pie, comp, fin}).first.end == End::Failed && ue({start, job1, last, pie, comp, fin}).first.end == End::Failed, "UE: просмотр закрылся до конца рендера — отмена");
         check(ue({start, job2, last, comp}).first.ready == false, "UE: ждём конца очереди");
         u = ue({start, job2, last, comp}, 20000);
         check(u.first.ready && u.first.end == End::Ended, "UE: строки «finished» нет — без уверенности");
